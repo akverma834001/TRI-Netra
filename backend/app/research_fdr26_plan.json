@@ -1,0 +1,53 @@
+{
+  "dataset": "FDR26 v3",
+  "dataset_url": "https://doi.org/10.5281/zenodo.23101200",
+  "license": "CC BY 4.0",
+  "status": "METADATA_VERIFIED_IMAGE_ARCHIVE_REQUIRED",
+  "grading": "ALFEDIAM five-stage; not an identical ICDR benchmark",
+  "metadata_md5": "128b725a17177d38e419993c423ad4b9",
+  "image_archive_md5": "be97fb330cb06cadf3926de2ff8be7c9",
+  "training_performed": false,
+  "test_accuracy": null,
+  "scikit_learn_version": "1.8.0",
+  "seed": 2026,
+  "method": "first fold of 5-fold stratified group split; first fold of a second 5-fold split for validation",
+  "patient_disjoint": true,
+  "total_images": 3000,
+  "total_patients": 1918,
+  "splits": {
+    "train": {
+      "images": 1919,
+      "patients": 1227,
+      "grade_counts": [
+        323,
+        448,
+        372,
+        405,
+        371
+      ]
+    },
+    "validation": {
+      "images": 480,
+      "patients": 308,
+      "grade_counts": [
+        81,
+        112,
+        93,
+        101,
+        93
+      ]
+    },
+    "test": {
+      "images": 601,
+      "patients": 383,
+      "grade_counts": [
+        101,
+        141,
+        118,
+        126,
+        115
+      ]
+    }
+  },
+  "split_fingerprint_sha256": "d596cac812091a44c171a41217562016eae13d33491fca17957ac37dd47591f0"
+}

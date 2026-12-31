@@ -11,7 +11,8 @@ type Report = {screening_id: string; scope: string; created_at: string; clinical
 type Smoke = {scope: string; split_counts: Record<string, number>; architecture_parameters: number; epochs: number; test_metrics: Record<string, {count: number; accuracy: number; macro_recall: number; ovr_auroc: number; ece_10_bins: number}>};
 type Benchmark = {dataset: string; dataset_url: string; dataset_license: string; deployment: string; selected_models: string[]; split_counts: {train:number;validation:number;test:number}; test_metrics: {accuracy:number; macro_f1:number; quadratic_weighted_kappa:number; ovr_auroc:number; balanced_accuracy:number; per_class_recall:number[]; confusion_matrix:number[][]; image_level_accuracy_ci95:number[]; referable_grade_2_plus_research:{sensitivity:number;specificity:number;auroc:number}; abstention_experiment:{coverage:number;accuracy_among_assessed:number}}};
 type AccuracyUpgrade = Benchmark & {target_accuracy:number; target_reached:boolean; test_reuse:string; validation_metrics:{accuracy:number;macro_f1:number;quadratic_weighted_kappa:number}; test_metrics:Benchmark['test_metrics'] & {count:number; referable_grade_2_plus_research:Benchmark['test_metrics']['referable_grade_2_plus_research'] & {confusion_matrix:number[][]}}};
-type Status = {accuracy_upgrade?: AccuracyUpgrade | null; real_benchmark?: Benchmark | null; operations?: {sample_count:number;server_errors:number;p95_ms:number|null;clinical_drift:string}; version: string; screening_model: {weight_source: string}; research_model: {smoke_test: Smoke | null}; received_synthetic_observations: number};
+type IndependentPlan = {dataset:string;dataset_url:string;status:string;patient_disjoint:boolean;training_performed:boolean;test_accuracy:number|null;total_images:number;total_patients:number;splits:Record<string,{images:number;patients:number;grade_counts:number[]}>};
+type Status = {highres_benchmark?: AccuracyUpgrade | null; independent_dataset_plan?: IndependentPlan | null; accuracy_upgrade?: AccuracyUpgrade | null; real_benchmark?: Benchmark | null; operations?: {sample_count:number;server_errors:number;p95_ms:number|null;clinical_drift:string}; version: string; screening_model: {weight_source: string}; research_model: {smoke_test: Smoke | null}; received_synthetic_observations: number};
 const KEY = 'trinetra.synthetic.observations.v1';
 const CASES = Array.from({length: 10}, (_, i) => 'SCR-DEMO-' + String(i+1).padStart(2, '0'));
 const reasons: Reason[] = ['QUALITY', 'UNCERTAINTY', 'DISAGREEMENT', 'ANNOTATION_REVIEW'];
@@ -114,12 +115,15 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
   const bm = benchmark?.test_metrics;
   const upgrade = status?.accuracy_upgrade;
   const um = upgrade?.test_metrics;
+  const highres = status?.highres_benchmark;
+  const hm = highres?.test_metrics;
+  const independentPlan = status?.independent_dataset_plan;
   const eligible = report?.timeline.filter(v => v.eyes.some(e => e.eye === comparisonEye)) || [];
   const comparison = [leftVisit,rightVisit].map(id => eligible.find(v => v.screening_id === id));
   return <div className="research-lab">
     <div className="research-no-print" style={{marginBottom:20}}>
       <h2 style={{fontSize:28, marginBottom:4}}>{tr('Research & Model Lab', 'अनुसंधान और मॉडल लैब')}</h2>
-      <p>{tr('TRI-Netra 3.1 · Local training, model provenance, longitudinal research and confirmed synthetic sync.', 'TRI-Netra 3.1 · स्थानीय ट्रेनिंग, मॉडल जानकारी, पुराने स्कैन और सिंक।')}</p>
+      <p>{tr('TRI-Netra 3.2 · Local training, model provenance, longitudinal research and confirmed synthetic sync.', 'TRI-Netra 3.2 · स्थानीय ट्रेनिंग, मॉडल जानकारी, पुराने स्कैन और सिंक।')}</p>
       <div className="card" style={{borderLeft:'4px solid var(--brand-amber)', marginBottom:16}}><strong>{tr('Research prototype only — clinical validation not performed.', 'केवल शोध प्रोटोटाइप — क्लिनिकल सत्यापन नहीं हुआ।')}</strong><p>{tr('No new disease detector is active in screening. The small research model is separate from the existing three-eye workflow.', 'स्क्रीनिंग में नया बीमारी मॉडल सक्रिय नहीं है। शोध मॉडल मौजूदा तीन-आई प्रक्रिया से अलग है।')}</p></div>
       <div className="grid-2" style={{marginBottom:16}}>
         <section className="card">
@@ -144,6 +148,29 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
             </div><p>{tr('A procedural fixture test proves the training and export path runs, not that the model recognizes disease.', 'यह टेस्ट ट्रेनिंग और एक्सपोर्ट की जाँच करता है, बीमारी पहचान की नहीं।')}</p></> : <p>{tr('No experiment artifact available.', 'प्रयोग का परिणाम उपलब्ध नहीं है।')}</p>}
         </section>
       </div>
+      {highres && hm && <section className="card" style={{marginBottom:16}}>
+        <h3>{tr('224px retinal research experiment', '224px रेटिना शोध प्रयोग')}</h3>
+        <span className="badge badge-amber">{tr('Repeat test cohort · research only', 'वही टेस्ट समूह · केवल शोध')}</span>
+        <p>{tr('Higher-resolution, WebP-encoded RetinaMNIST images; same underlying official 400-image test as V3 and V3.1.', 'उच्च रिज़ॉल्यूशन WebP रेटिना इमेज; V3 और V3.1 की वही 400 टेस्ट इमेज।')}</p>
+        <div className="grid-2" style={{gap:12}}>
+          <div><small>{tr('Exact five-grade accuracy', 'पाँच ग्रेड की सटीकता')}</small><h2>{(100*hm.accuracy).toFixed(2)}%</h2><small>{hm.confusion_matrix.reduce((n,r,i)=>n+r[i],0)}/{hm.count} {tr('correct', 'सही')}</small></div>
+          <div><small>{tr('Grade 2+ vs 0–1 (binary only)', 'ग्रेड 2+ बनाम 0–1 (बाइनरी)')}</small><h2>{percentage((hm.referable_grade_2_plus_research.confusion_matrix[0][0]+hm.referable_grade_2_plus_research.confusion_matrix[1][1])/hm.count)}</h2><small>AUROC {hm.referable_grade_2_plus_research.auroc.toFixed(3)}</small></div>
+          <div><small>Macro F1</small><h2>{hm.macro_f1.toFixed(3)}</h2><small>Balanced accuracy {percentage(hm.balanced_accuracy)}</small></div>
+          <div><small>{tr('Target: exact 5-grade 90%', 'लक्ष्य: पाँच ग्रेड 90%')}</small><h2>{highres.target_reached?tr('Reached','पूरा'):tr('Not reached','अधूरा')}</h2></div>
+        </div>
+        <h4>{tr('Recall by true grade', 'सही ग्रेड के अनुसार रिकॉल')}</h4>
+        <p>{hm.per_class_recall.map((r,i)=>i+': '+percentage(r)).join(' · ')}</p>
+        <p><strong>{tr('No independent clinical validation. Screening weights unchanged.', 'स्वतंत्र क्लिनिकल सत्यापन नहीं। स्क्रीनिंग मॉडल वही है।')}</strong></p>
+        <a href="https://github.com/akverma834001/TRI-Netra/blob/main/HIGHRES-RESEARCH.md" target="_blank" rel="noreferrer">{tr('Methodology, results and limits', 'विधि, परिणाम और सीमाएँ')}</a>
+      </section>}
+      {independentPlan && <section className="card" style={{marginBottom:16}}>
+        <h3>{tr('Independent dataset preparation', 'स्वतंत्र डेटासेट की तैयारी')}</h3>
+        <span className="badge badge-amber">{tr('Metadata verified · images required', 'मेटाडेटा सत्यापित · इमेज आवश्यक')}</span>
+        <p>{independentPlan.dataset} · {independentPlan.total_images} {tr('images', 'इमेज')} · {independentPlan.total_patients} {tr('patients', 'मरीज')}.</p>
+        <table style={{width:'100%'}}><thead><tr><th>{tr('Split', 'स्प्लिट')}</th><th>{tr('Images', 'इमेज')}</th><th>{tr('Patients', 'मरीज')}</th></tr></thead><tbody>{Object.entries(independentPlan.splits).map(([name,split])=><tr key={name}><td>{name}</td><td>{split.images}</td><td>{split.patients}</td></tr>)}</tbody></table>
+        <p>{tr('Patient-disjoint split verified from official metadata. The image archive has not been obtained; no model was trained or evaluated on this dataset. ALFEDIAM grading is a separate benchmark.', 'आधिकारिक मेटाडेटा से मरीज स्तर का स्प्लिट सत्यापित है। इमेज आर्काइव नहीं मिला; इस डेटासेट पर ट्रेनिंग या टेस्ट नहीं हुआ। ALFEDIAM अलग बेंचमार्क है।')}</p>
+        <a href={independentPlan.dataset_url} target="_blank" rel="noreferrer">{tr('Licensed dataset', 'लाइसेंस वाला डेटासेट')}</a>
+      </section>}
       {upgrade && um && benchmark && <section className="card" style={{marginBottom:16}}>
         <h3>{tr('Accuracy improvement experiment', 'सटीकता सुधार प्रयोग')}</h3>
         <p><strong>{tr('Same 400 official test images · five disease grades', 'वही 400 आधिकारिक टेस्ट इमेज · पाँच रोग ग्रेड')}</strong></p>

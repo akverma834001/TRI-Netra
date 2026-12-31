@@ -1,0 +1,369 @@
+{
+  "schema_version": 5,
+  "scope": "PUBLIC_BENCHMARK_RESEARCH",
+  "clinical_validation": "NOT_VALIDATED",
+  "deployment": "NOT_PROMOTED_TO_SCREENING",
+  "dataset": "RetinaMNIST+ 224x224 (MedMNIST/DeepDRiD, WebP mirror)",
+  "dataset_url": "https://doi.org/10.5281/zenodo.10519652",
+  "mirror_url": "https://huggingface.co/datasets/danjacobellis/retinamnist_224",
+  "dataset_license": "Source MedMNIST CC BY 4.0; compressed mirror",
+  "dataset_sha256": {
+    "train": "59bdb895b2c8285d440b3ff1566a33bccc3c68fc8599e963c957d760164e14b8",
+    "validation": "2b055c33046e2714b1b83cbcd5e6d30279d31b9c2eda7f1023d64441b79cc285",
+    "test": "70d97d0b1a1e4c4e618a621f34ec9d656e7fc6a5380da79f7810852995a8f06a"
+  },
+  "split_counts": {
+    "train": 1080,
+    "validation": 120,
+    "test": 400
+  },
+  "created_at": "2026-12-31T17:37:46.380366+00:00",
+  "test_reuse": "Same underlying official RetinaMNIST test used in V3 and V3.1. Different resolution and WebP encoding; not independent.",
+  "patient_disjoint": "NOT_VERIFIABLE_FROM_ARCHIVES",
+  "external_validation": "NOT_PERFORMED",
+  "pretraining_sources": [
+    {
+      "name": "resnet18",
+      "repository": "https://huggingface.co/ClementP/FundusDRGrading-resnet18",
+      "sha256": "914fceeef5e741d4d6ccb81535239412989a302d63e75c83850570e63ef50ee2",
+      "license": "MIT as listed by publisher",
+      "reported_training_datasets": [
+        "APTOS",
+        "EyePACS",
+        "DDR",
+        "IDRiD"
+      ],
+      "dataset_overlap": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "name": "efficientnet_b2",
+      "repository": "https://huggingface.co/ClementP/FundusDRGrading-efficientnet_b2",
+      "sha256": "8ec13cd74c1d40ac18bd0c5c7e29946fe8ed5114a11396d9cfdad3b6db4112ad",
+      "license": "MIT as listed by publisher",
+      "reported_training_datasets": [
+        "APTOS",
+        "EyePACS",
+        "DDR",
+        "IDRiD"
+      ],
+      "dataset_overlap": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "name": "vit_small_patch14_dinov2",
+      "repository": "https://huggingface.co/ClementP/FundusDRGrading-vit_small_patch14_dinov2",
+      "sha256": "9ed3087335267e12d76ab730b2b829ca34885d4c3f7ea61d27f9eff7797b212f",
+      "license": "MIT as listed by publisher",
+      "reported_training_datasets": [
+        "APTOS",
+        "EyePACS",
+        "DDR",
+        "IDRiD"
+      ],
+      "dataset_overlap": "NOT_INDEPENDENTLY_VERIFIED"
+    }
+  ],
+  "selected_models": [
+    "resnet18_all",
+    "efficientnet_b2_all"
+  ],
+  "ensemble_weights": [
+    0.5,
+    0.5
+  ],
+  "inference_backbones": [
+    "resnet18",
+    "efficientnet_b2"
+  ],
+  "validation_metrics": {
+    "accuracy": 0.7666666666666667,
+    "macro_f1": 0.6861179111155888,
+    "quadratic_weighted_kappa": 0.8143322475570033,
+    "per_grade_recall": [
+      0.8888888888888888,
+      0.4166666666666667,
+      0.6785714285714286,
+      0.85,
+      0.5
+    ]
+  },
+  "validation_candidates": [
+    {
+      "name": "resnet18_all",
+      "metrics": {
+        "accuracy": 0.675,
+        "macro_f1": 0.5705481411244123,
+        "quadratic_weighted_kappa": 0.7434872942304619,
+        "per_grade_recall": [
+          0.8703703703703703,
+          0.4166666666666667,
+          0.4642857142857143,
+          0.7,
+          0.3333333333333333
+        ]
+      },
+      "head": {
+        "kind": "ordinal",
+        "C": 0.003,
+        "class_weight": null,
+        "temperature": 0.8408964152537143
+      }
+    },
+    {
+      "name": "resnet18_source_score",
+      "metrics": {
+        "accuracy": 0.5333333333333333,
+        "macro_f1": 0.2603683897801545,
+        "quadratic_weighted_kappa": 0.41659886086248976,
+        "per_grade_recall": [
+          1.0,
+          0.0,
+          0.07142857142857142,
+          0.4,
+          0.0
+        ]
+      },
+      "head": {
+        "kind": "multiclass",
+        "C": 0.03,
+        "class_weight": null,
+        "temperature": 0.9999999999999998
+      }
+    },
+    {
+      "name": "efficientnet_b2_all",
+      "metrics": {
+        "accuracy": 0.7333333333333333,
+        "macro_f1": 0.6678754578754579,
+        "quadratic_weighted_kappa": 0.7925817471937531,
+        "per_grade_recall": [
+          0.8518518518518519,
+          0.4166666666666667,
+          0.5714285714285714,
+          0.9,
+          0.5
+        ]
+      },
+      "head": {
+        "kind": "ordinal",
+        "C": 0.003,
+        "class_weight": null,
+        "temperature": 1.2968395546510094
+      }
+    },
+    {
+      "name": "efficientnet_b2_source_score",
+      "metrics": {
+        "accuracy": 0.49166666666666664,
+        "macro_f1": 0.24561546840958606,
+        "quadratic_weighted_kappa": 0.4270676691729324,
+        "per_grade_recall": [
+          0.8148148148148148,
+          0.0,
+          0.03571428571428571,
+          0.7,
+          0.0
+        ]
+      },
+      "head": {
+        "kind": "multiclass",
+        "C": 0.03,
+        "class_weight": null,
+        "temperature": 0.917004043204671
+      }
+    },
+    {
+      "name": "vit_small_patch14_dinov2_all",
+      "metrics": {
+        "accuracy": 0.625,
+        "macro_f1": 0.5117171717171718,
+        "quadratic_weighted_kappa": 0.6787244169443123,
+        "per_grade_recall": [
+          0.8518518518518519,
+          0.25,
+          0.2857142857142857,
+          0.8,
+          0.3333333333333333
+        ]
+      },
+      "head": {
+        "kind": "multiclass",
+        "C": 0.003,
+        "class_weight": null,
+        "temperature": 0.9999999999999998
+      }
+    },
+    {
+      "name": "vit_small_patch14_dinov2_source_score",
+      "metrics": {
+        "accuracy": 0.5666666666666667,
+        "macro_f1": 0.372205595158199,
+        "quadratic_weighted_kappa": 0.5442916533418611,
+        "per_grade_recall": [
+          0.9074074074074074,
+          0.0,
+          0.2857142857142857,
+          0.5,
+          0.16666666666666666
+        ]
+      },
+      "head": {
+        "kind": "ordinal",
+        "C": 3.0,
+        "class_weight": null,
+        "temperature": 1.1892071150027208
+      }
+    },
+    {
+      "name": "all_backbones_all_features",
+      "metrics": {
+        "accuracy": 0.75,
+        "macro_f1": 0.655941377834831,
+        "quadratic_weighted_kappa": 0.7921259842519686,
+        "per_grade_recall": [
+          0.8888888888888888,
+          0.4166666666666667,
+          0.6071428571428571,
+          0.85,
+          0.5
+        ]
+      },
+      "head": {
+        "kind": "multiclass",
+        "C": 0.003,
+        "class_weight": null,
+        "temperature": 1.1892071150027208
+      }
+    },
+    {
+      "name": "all_backbones_source_scores",
+      "metrics": {
+        "accuracy": 0.5916666666666667,
+        "macro_f1": 0.46139850573503105,
+        "quadratic_weighted_kappa": 0.5949786830885836,
+        "per_grade_recall": [
+          0.9074074074074074,
+          0.08333333333333333,
+          0.17857142857142858,
+          0.7,
+          0.3333333333333333
+        ]
+      },
+      "head": {
+        "kind": "ordinal",
+        "C": 3.0,
+        "class_weight": null,
+        "temperature": 1.1892071150027208
+      }
+    }
+  ],
+  "validation_selection_metric": "max(accuracy + 0.5*macro-F1 + 0.2*QWK) on validation only",
+  "test_metrics": {
+    "count": 400,
+    "class_counts": [
+      174,
+      46,
+      92,
+      68,
+      20
+    ],
+    "accuracy": 0.6925,
+    "macro_recall": 0.5412240938354352,
+    "ovr_auroc": 0.8962300209096441,
+    "per_class_recall": [
+      0.9137931034482759,
+      0.17391304347826086,
+      0.5978260869565217,
+      0.7205882352941176,
+      0.3
+    ],
+    "per_class_auroc": [
+      0.937188485403316,
+      0.8275607958732498,
+      0.8865047995482778,
+      0.9492381289865344,
+      0.8806578947368421
+    ],
+    "confusion_matrix": [
+      [
+        159,
+        8,
+        6,
+        1,
+        0
+      ],
+      [
+        30,
+        8,
+        8,
+        0,
+        0
+      ],
+      [
+        14,
+        6,
+        55,
+        16,
+        1
+      ],
+      [
+        5,
+        0,
+        9,
+        49,
+        5
+      ],
+      [
+        0,
+        1,
+        3,
+        10,
+        6
+      ]
+    ],
+    "ece_10_bins": 0.04321584470570086,
+    "brier": 0.4048742729797404,
+    "nll": 0.7717792987823486,
+    "macro_f1": 0.5511476993599761,
+    "quadratic_weighted_kappa": 0.8186717525266755,
+    "balanced_accuracy": 0.5412240938354352,
+    "image_level_accuracy_ci95": [
+      0.65,
+      0.7375624999999997
+    ],
+    "referable_grade_2_plus_research": {
+      "threshold": 0.5,
+      "sensitivity": 0.8444444444444444,
+      "specificity": 0.95,
+      "auroc": 0.9686111111111111,
+      "confusion_matrix": [
+        [
+          209,
+          11
+        ],
+        [
+          28,
+          152
+        ]
+      ]
+    },
+    "abstention_experiment": {
+      "threshold": 0.7,
+      "coverage": 0.4225,
+      "accuracy_among_assessed": 0.9171597633136095,
+      "correct_fraction_all": 0.3875
+    }
+  },
+  "target_accuracy": 0.9,
+  "target_reached": false,
+  "artifact_sha256": "669a3f99f1d593378e77e57fba0c954f8cdedfc190a43fd9b970a62b0e5def61",
+  "artifact_bytes": 77066417,
+  "export_parity_verified": true,
+  "export_parity_protocol": "eight validation images in two batch sizes; compare eager, cached validation probabilities and exported predictions before test access",
+  "runtime": {
+    "torch": "2.6.0+cpu",
+    "timm": "1.0.32",
+    "numpy": "2.5.5",
+    "opencv": "5.1.0"
+  },
+  "warning": "Five-grade research benchmark only. Same underlying test cohort, compressed mirror, no clinical or independent validation. No test cases excluded."
+}
