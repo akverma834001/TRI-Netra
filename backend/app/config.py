@@ -22,11 +22,11 @@ for d in [STORAGE_DIR, ORIGINAL_IMG_DIR, PROCESSED_IMG_DIR, MASKS_DIR, HEATMAPS_
 
 class Settings:
     PROJECT_NAME: str = "Project Trinetra (त्रिनेत्र)"
-    VERSION: str = "2.0.0-research"
+    VERSION: str = "3.0.0-research"
     DISCLAIMER: str = "Research / Demonstration Prototype — Not a Clinically Validated Diagnostic Device"
     
     # Database
-    DATABASE_URL: str = f"sqlite:///{DATA_DIR}/trinetra.db"
+    DATABASE_URL: str = os.environ.get("TRINETRA_DATABASE_URL") or f"sqlite:///{DATA_DIR}/trinetra.db"
     AUTH_REQUIRED: bool = os.environ.get("TRINETRA_REQUIRE_AUTH") == "1" and not PUBLIC_DEMO
     
     # Eye 1: Optical Gatekeeper thresholds
@@ -50,9 +50,15 @@ class Settings:
     # Secret Key for prototype session tokens
     SECRET_KEY: str = os.environ.get("TRINETRA_SECRET_KEY") or secrets.token_urlsafe(48)
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 if AUTH_REQUIRED else 60 * 24
 
 settings = Settings()
+if os.environ.get("TRINETRA_DATABASE_URL"):
+    if PUBLIC_DEMO or not settings.AUTH_REQUIRED:
+        raise RuntimeError("An external database requires authenticated private research mode")
+    if not settings.DATABASE_URL.startswith("postgresql+psycopg://"):
+        raise RuntimeError("Use a postgresql+psycopg:// URL for an optional external database")
+
 
 
 def resolve_storage_path(url: str) -> Path:

@@ -1,3 +1,4 @@
+import re
 """
 PROJECT TRINETRA — REAL-TIME SMARTPHONE RETINAL ACQUISITION ROUTES
 Endpoints for live frame evaluation, autonomous best-frame capture,
@@ -55,7 +56,9 @@ async def evaluate_frame(file: UploadFile = File(...)):
     Performs pupil localization, retinal-view classification, optical alignment,
     glare reflection detection, and computes unified frame score.
     """
-    contents = await file.read()
+    contents = await file.read(10 * 1024 * 1024 + 1)
+    if not contents or len(contents) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413 if contents else 400, detail="Invalid image size")
     nparr = np.frombuffer(contents, np.uint8)
     frame_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     if frame_bgr is None:
@@ -141,7 +144,9 @@ async def auto_capture_frame(
     if eye not in {"OD", "OS"}:
         raise HTTPException(status_code=400, detail="Eye must be OD or OS")
     ensure_recapture_allowed(screening)
-    contents = await file.read()
+    contents = await file.read(10 * 1024 * 1024 + 1)
+    if not contents or len(contents) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413 if contents else 400, detail="Invalid image size")
     nparr = np.frombuffer(contents, np.uint8)
     frame_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     if frame_bgr is None:
@@ -368,9 +373,17 @@ async def fuse_frames_endpoint(
     if len(files) < 1:
         raise HTTPException(status_code=400, detail="At least one candidate frame required")
         
+    if len(files) > 12:
+        raise HTTPException(status_code=413, detail="At most 12 fusion frames are accepted")
+    if eye not in {"OD", "OS"}:
+        raise HTTPException(status_code=400, detail="Eye must be OD or OS")
+    if screening_id and (not re.fullmatch(r"SCR-(?:DEMO-\d{2}|2026-[A-F0-9]{6})", screening_id)):
+        raise HTTPException(status_code=400, detail="Invalid screening ID")
     frames = []
     for f in files:
-        contents = await f.read()
+        contents = await f.read(10 * 1024 * 1024 + 1)
+        if not contents or len(contents) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=413 if contents else 400, detail="Invalid image size")
         nparr = np.frombuffer(contents, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         if img is not None:

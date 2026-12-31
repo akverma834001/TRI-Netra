@@ -1,0 +1,2 @@
+# Optional local/private database driver. Not installed on the low-cost hosted demo.
+psycopg[binary]>=3.2,<4

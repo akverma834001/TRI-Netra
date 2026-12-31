@@ -1,4 +1,5 @@
 import uuid
+from html import escape
 from datetime import datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
@@ -228,11 +229,13 @@ def get_printable_referral(referral_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Referral not found")
         
     patient = referral.screening.patient
+    def esc(value):
+        return escape(str(value), quote=True)
     return f"""
     <!DOCTYPE html>
     <html>
     <head>
-        <title>Trinetra Referral — {referral.id}</title>
+        <title>Trinetra Referral — {esc(referral.id)}</title>
         <style>
             body {{ font-family: 'Segoe UI', Arial, sans-serif; margin: 40px; color: #1e293b; line-height: 1.5; }}
             .header {{ border-bottom: 2px solid #0284c7; padding-bottom: 15px; margin-bottom: 20px; }}
@@ -260,36 +263,36 @@ def get_printable_referral(referral_id: str, db: Session = Depends(get_db)):
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
             <div>
-                <strong>Referral ID:</strong> {referral.id}<br>
+                <strong>Referral ID:</strong> {esc(referral.id)}<br>
                 <strong>Date:</strong> {referral.created_at.strftime('%d %B %Y')}
             </div>
             <div>
-                <span class="badge badge-{referral.priority.lower()}">{referral.priority} DISPATCH</span>
+                <span class="badge badge-{esc(referral.priority.lower())}">{esc(referral.priority)} DISPATCH</span>
             </div>
         </div>
         <div class="grid">
             <div class="box">
                 <h3>Patient Details (मरीज़ का विवरण)</h3>
-                <strong>Name:</strong> {patient.full_name}<br>
-                <strong>ID:</strong> {patient.id} | <strong>Age/Sex:</strong> {patient.age} / {patient.sex}<br>
-                <strong>Diabetes:</strong> {patient.diabetes_type} ({patient.diabetes_duration_years} yrs)<br>
-                <strong>Phone:</strong> {patient.phone or 'N/A'}
+                <strong>Name:</strong> {esc(patient.full_name)}<br>
+                <strong>ID:</strong> {esc(patient.id)} | <strong>Age/Sex:</strong> {esc(patient.age)} / {esc(patient.sex)}<br>
+                <strong>Diabetes:</strong> {esc(patient.diabetes_type)} ({esc(patient.diabetes_duration_years)} yrs)<br>
+                <strong>Phone:</strong> {esc(patient.phone or 'N/A')}
             </div>
             <div class="box">
                 <h3>Logistics & Destination</h3>
-                <strong>Screening PHC:</strong> {referral.screening.phc_facility}<br>
-                <strong>Referred To:</strong> {referral.destination_facility}<br>
-                <strong>Current Status:</strong> {referral.status}<br>
-                <strong>Scheduled Date:</strong> {referral.scheduled_date or 'To be confirmed'}
+                <strong>Screening PHC:</strong> {esc(referral.screening.phc_facility)}<br>
+                <strong>Referred To:</strong> {esc(referral.destination_facility)}<br>
+                <strong>Current Status:</strong> {esc(referral.status)}<br>
+                <strong>Scheduled Date:</strong> {esc(referral.scheduled_date or 'To be confirmed')}
             </div>
         </div>
         <div class="box" style="margin-bottom: 20px;">
             <h3>Clinical Summary (English)</h3>
-            <pre>{referral.clinical_summary_en}</pre>
+            <pre>{esc(referral.clinical_summary_en)}</pre>
         </div>
         <div class="box" style="margin-bottom: 20px;">
             <h3>मरीज़ एवं प्राथमिक स्वास्थ्य कार्यकर्ता हेतु सूचना (Hindi)</h3>
-            <pre>{referral.clinical_summary_hi}</pre>
+            <pre>{esc(referral.clinical_summary_hi)}</pre>
         </div>
         <div class="footer">
             <strong>Clinical Safety Disclaimer:</strong> Research / Demonstration Prototype — Not a Clinically Validated Diagnostic Device. This document conveys AI-supported triage suggestions intended to assist qualified ophthalmologists and does not constitute a standalone medical diagnosis.

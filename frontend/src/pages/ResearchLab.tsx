@@ -9,7 +9,8 @@ type Observation = {event_id: string; screening_id: string; eye: Eye; reason: Re
 type EyeRecord = {eye: Eye; image_id: string; quality: string; quality_score: number; original_path: string; prototype_grade: string | null; prototype_confidence: number | null; model_version: string | null; analysis_status: string};
 type Report = {screening_id: string; scope: string; created_at: string; clinical_validation: string; report_note: string; eyes: EyeRecord[]; reviews: {decision: string; override_grade: string | null; reviewed_at: string}[]; referrals: {status: string; priority: string; scheduled_date: string | null}[]; timeline: {screening_id: string; created_at: string; eyes: EyeRecord[]}[]};
 type Smoke = {scope: string; split_counts: Record<string, number>; architecture_parameters: number; epochs: number; test_metrics: Record<string, {count: number; accuracy: number; macro_recall: number; ovr_auroc: number; ece_10_bins: number}>};
-type Status = {version: string; screening_model: {weight_source: string}; research_model: {smoke_test: Smoke | null}; received_synthetic_observations: number};
+type Benchmark = {dataset: string; dataset_url: string; dataset_license: string; deployment: string; selected_models: string[]; split_counts: {train:number;validation:number;test:number}; test_metrics: {accuracy:number; macro_f1:number; quadratic_weighted_kappa:number; ovr_auroc:number; balanced_accuracy:number; per_class_recall:number[]; confusion_matrix:number[][]; image_level_accuracy_ci95:number[]; referable_grade_2_plus_research:{sensitivity:number;specificity:number;auroc:number}; abstention_experiment:{coverage:number;accuracy_among_assessed:number}}};
+type Status = {real_benchmark?: Benchmark | null; operations?: {sample_count:number;server_errors:number;p95_ms:number|null;clinical_drift:string}; version: string; screening_model: {weight_source: string}; research_model: {smoke_test: Smoke | null}; received_synthetic_observations: number};
 const KEY = 'trinetra.synthetic.observations.v1';
 const CASES = Array.from({length: 10}, (_, i) => 'SCR-DEMO-' + String(i+1).padStart(2, '0'));
 const reasons: Reason[] = ['QUALITY', 'UNCERTAINTY', 'DISAGREEMENT', 'ANNOTATION_REVIEW'];
@@ -70,10 +71,11 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     // Re-read durable outbox after another tab changes it.
-    const onStorage = (e: StorageEvent) => { if (e.key === KEY) setQueue(readQueue()); };
+    const onStorage = (e: StorageEvent) => { if (e.key === KEY) { setQueue(readQueue()); void flush(); } };
+    const retry = window.setInterval(()=>{ if (readQueue().length && navigator.onLine && document.visibilityState==='visible') void flush(); }, 30000);
     window.addEventListener('storage', onStorage);
     if (publicDemo) void flush();
-    return () => { window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); window.removeEventListener('storage', onStorage); };
+    return () => { window.clearInterval(retry); window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); window.removeEventListener('storage', onStorage); };
   }, [publicDemo]);
 
   function enqueue() {
@@ -107,12 +109,14 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
   }
   const smoke = status?.research_model.smoke_test;
   const dr = smoke?.test_metrics.dr_grade;
+  const benchmark = status?.real_benchmark;
+  const bm = benchmark?.test_metrics;
   const eligible = report?.timeline.filter(v => v.eyes.some(e => e.eye === comparisonEye)) || [];
   const comparison = [leftVisit,rightVisit].map(id => eligible.find(v => v.screening_id === id));
   return <div className="research-lab">
     <div className="research-no-print" style={{marginBottom:20}}>
       <h2 style={{fontSize:28, marginBottom:4}}>{tr('Research & Model Lab', 'अनुसंधान और मॉडल लैब')}</h2>
-      <p>{tr('TRI-Netra 2.0 · Local training, model provenance, longitudinal research and confirmed synthetic sync.', 'TRI-Netra 2.0 · स्थानीय ट्रेनिंग, मॉडल जानकारी, पुराने स्कैन और सिंक।')}</p>
+      <p>{tr('TRI-Netra 3.0 · Local training, model provenance, longitudinal research and confirmed synthetic sync.', 'TRI-Netra 3.0 · स्थानीय ट्रेनिंग, मॉडल जानकारी, पुराने स्कैन और सिंक।')}</p>
       <div className="card" style={{borderLeft:'4px solid var(--brand-amber)', marginBottom:16}}><strong>{tr('Research prototype only — clinical validation not performed.', 'केवल शोध प्रोटोटाइप — क्लिनिकल सत्यापन नहीं हुआ।')}</strong><p>{tr('No new disease detector is active in screening. The small research model is separate from the existing three-eye workflow.', 'स्क्रीनिंग में नया बीमारी मॉडल सक्रिय नहीं है। शोध मॉडल मौजूदा तीन-आई प्रक्रिया से अलग है।')}</p></div>
       <div className="grid-2" style={{marginBottom:16}}>
         <section className="card">
@@ -120,10 +124,10 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
           <p><strong>TrinetraNet</strong> · {status?.screening_model.weight_source || tr('Status unavailable', 'स्थिति उपलब्ध नहीं')}</p>
           <p><strong>CompactRetinaNet</strong> · {tr('Local-only CPU research model', 'स्थानीय CPU शोध मॉडल')}</p>
           <table style={{width:'100%'}}><thead><tr><th>{tr('Research task', 'शोध कार्य')}</th><th>{tr('Screening readiness', 'स्क्रीनिंग की स्थिति')}</th></tr></thead><tbody>
-            {['Diabetic retinopathy','Glaucoma','Macular degeneration','Hypertensive retinopathy'].map((name,i)=><tr key={name}><td>{name}</td><td>{i===0 && smoke ? tr('Synthetic smoke test only', 'केवल सिंथेटिक टेस्ट') : tr('Labels required', 'लेबल आवश्यक')}</td></tr>)}
+            {['Diabetic retinopathy','Glaucoma','Macular degeneration','Hypertensive retinopathy'].map((name,i)=><tr key={name}><td>{name}</td><td>{i===0 && benchmark ? tr('Real benchmark; not clinical', 'वास्तविक बेंचमार्क; क्लिनिकल नहीं') : i===0 && smoke ? tr('Synthetic smoke test only', 'केवल सिंथेटिक टेस्ट') : tr('Labels required', 'लेबल आवश्यक')}</td></tr>)}
           </tbody></table>
           <p>{tr('Authorized labelled data and an independent evaluation are required before promoting any model.', 'किसी भी मॉडल को आगे बढ़ाने से पहले अधिकृत लेबल और स्वतंत्र मूल्यांकन आवश्यक है।')}</p>
-          <a className="btn btn-secondary btn-sm" href="https://github.com/akverma834001/TRI-Netra/blob/main/RESEARCH-V2.md" target="_blank" rel="noreferrer">{tr('Training guide', 'ट्रेनिंग गाइड')}</a>
+          <a className="btn btn-secondary btn-sm" href="https://github.com/akverma834001/TRI-Netra/blob/main/RESEARCH-V3.md" target="_blank" rel="noreferrer">{tr('Training guide', 'ट्रेनिंग गाइड')}</a>
         </section>
         <section className="card">
           <h3>{tr('Engineering experiment', 'इंजीनियरिंग प्रयोग')}</h3>
@@ -137,6 +141,27 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
             </div><p>{tr('A procedural fixture test proves the training and export path runs, not that the model recognizes disease.', 'यह टेस्ट ट्रेनिंग और एक्सपोर्ट की जाँच करता है, बीमारी पहचान की नहीं।')}</p></> : <p>{tr('No experiment artifact available.', 'प्रयोग का परिणाम उपलब्ध नहीं है।')}</p>}
         </section>
       </div>
+      {benchmark && bm && <section className="card" style={{marginBottom:16}}>
+        <h3>{tr('Real retinal-image benchmark', 'वास्तविक रेटिना इमेज बेंचमार्क')}</h3>
+        <span className="badge badge-amber">{tr('Research only · not deployed', 'केवल शोध · स्क्रीनिंग में सक्रिय नहीं')}</span>
+        <p><strong>{benchmark.dataset}</strong> · {benchmark.split_counts.train} train / {benchmark.split_counts.validation} validation / {benchmark.split_counts.test} held-out test · {benchmark.dataset_license}</p>
+        <div className="grid-2" style={{gap:12}}>
+          <div><small>{tr('Five-grade accuracy', 'पाँच ग्रेड की सटीकता')}</small><h2>{percentage(bm.accuracy)}</h2><small>95% image-level CI: {bm.image_level_accuracy_ci95.map(percentage).join(' – ')}</small></div>
+          <div><small>{tr('Macro F1', 'मैक्रो F1')}</small><h2>{bm.macro_f1.toFixed(3)}</h2><small>Balanced accuracy: {percentage(bm.balanced_accuracy)}</small></div>
+          <div><small>Quadratic weighted kappa</small><h2>{bm.quadratic_weighted_kappa.toFixed(3)}</h2></div>
+          <div><small>{tr('Grade 2+ vs 0–1 AUROC', 'ग्रेड 2+ बनाम 0–1 AUROC')}</small><h2>{bm.referable_grade_2_plus_research.auroc.toFixed(3)}</h2><small>Sensitivity {percentage(bm.referable_grade_2_plus_research.sensitivity)} · Specificity {percentage(bm.referable_grade_2_plus_research.specificity)}</small></div>
+        </div>
+        <h4 style={{marginTop:16}}>{tr('Held-out confusion matrix', 'टेस्ट कन्फ्यूजन मैट्रिक्स')}</h4>
+        <div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'center'}}><thead><tr><th>{tr('True / predicted', 'सही / अनुमानित')}</th>{Array.from({length:5},(_,i)=><th key={i}>{i}</th>)}<th>{tr('Recall', 'रिकॉल')}</th></tr></thead><tbody>{bm.confusion_matrix.map((row,i)=><tr key={i}><th>{i}</th>{row.map((v,j)=><td key={j} style={{background:i===j?'var(--brand-purple-light)':undefined,fontWeight:i===j?700:400}}>{v}</td>)}<td>{percentage(bm.per_class_recall[i])}</td></tr>)}</tbody></table></div>
+        <p>{tr('Abstention experiment:', 'कम विश्वास वाला प्रयोग:')} {percentage(bm.abstention_experiment.accuracy_among_assessed)} {tr('accuracy on only', 'सटीकता केवल')} {percentage(bm.abstention_experiment.coverage)} {tr('of test images. This is not full-test accuracy.', 'टेस्ट इमेज पर। यह पूरी टेस्ट सटीकता नहीं है।')}</p>
+        <p>{tr('Independent clinical validation and patient-level split verification are absent. The model is not a glaucoma, AMD or hypertensive retinopathy detector.', 'स्वतंत्र क्लिनिकल सत्यापन और मरीज स्तर पर स्प्लिट जाँच उपलब्ध नहीं है। यह अन्य आँख की बीमारियों का मॉडल नहीं है।')}</p>
+        <a href={benchmark.dataset_url} target="_blank" rel="noreferrer">{tr('Dataset and license', 'डेटासेट व लाइसेंस')}</a>
+      </section>}
+      {status?.operations && <section className="card" style={{marginBottom:16}}>
+        <h3>{tr('Live API operations', 'लाइव API निगरानी')}</h3>
+        <p>{status.operations.sample_count} {tr('recent requests', 'हाल के अनुरोध')} · {status.operations.server_errors} {tr('server errors', 'सर्वर त्रुटियाँ')} · P95 {status.operations.p95_ms ?? '—'} ms</p>
+        <small>{tr('Process-local aggregate; resets on restart. Clinical drift cannot be measured without labelled production outcomes.', 'प्रोसेस का कुल डेटा; रीस्टार्ट पर रीसेट। लेबल वाले क्लिनिकल परिणामों के बिना ड्रिफ्ट नहीं माप सकते।')}</small>
+      </section>}
       {publicDemo && <section className="card" style={{marginBottom:16}}>
         <h3>{tr('Rural mode · Research observation outbox', 'ग्रामीण मोड · शोध रिकॉर्ड कतार')}</h3>
         <p>{tr('Queue an enumerated observation on a synthetic case. It stays on this device offline and is removed only after the server acknowledges receipt. This is a real network transfer, separate from the old network simulator. No patient data or images are transferred.', 'सिंथेटिक केस पर रिकॉर्ड बनाएँ। ऑफलाइन यह डिवाइस पर रहेगा और सर्वर की पुष्टि के बाद हटेगा। इसमें मरीज का डेटा या फोटो नहीं भेजा जाता।')}</p>

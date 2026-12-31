@@ -13,6 +13,11 @@ DEMO_IMAGE = r"IMG-DEMO-(?:0[1-9]|10)-(?:OD|OS)"
 
 def allowed_demo_request(method: str, path: str) -> bool:
     if method in {"GET", "HEAD", "OPTIONS"}:
+        if path.startswith("/storage/"):
+            return bool(re.fullmatch(
+                rf"/storage/(?:original/case_(?:a_normal|b_mild_dr|c_moderate_dr|d_severe_dr|e_pdr|f_macular_risk|g_poor_image|h_uncertainty|i_ood|j_other_abnormality)_(?:od|os)\.jpg|processed/{DEMO_IMAGE}_enhanced\.jpg|masks/{DEMO_IMAGE}_(?:vessels|lesions)\.png|heatmaps/{DEMO_IMAGE}_(?:gradcam|illum)\.jpg)",
+                path,
+            ))
         return path != "/patients/lookup"
     if method == "POST":
         if path in {"/auth/switch-role", "/simulation/network", "/simulation/operational", "/sync/trigger", "/research/observations"}:

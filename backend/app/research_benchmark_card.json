@@ -1,0 +1,144 @@
+{
+  "schema_version": 3,
+  "scope": "PUBLIC_BENCHMARK_RESEARCH",
+  "clinical_validation": "NOT_VALIDATED",
+  "deployment": "NOT_PROMOTED_TO_SCREENING",
+  "created_at": "2026-12-31T11:07:42.399572+00:00",
+  "dataset": "RetinaMNIST+ 128x128 (MedMNIST v3.0; DeepDRiD)",
+  "dataset_url": "https://doi.org/10.5281/zenodo.10519652",
+  "dataset_license": "CC BY 4.0",
+  "dataset_sha256": "6073fd62ae4fa673dec1249d5435b27c1664430c933de870e4d1ab42fd03240c",
+  "patient_disjoint": "NOT_VERIFIABLE_FROM_NPZ",
+  "external_validation": "NOT_PERFORMED",
+  "split_counts": {
+    "train": 1080,
+    "validation": 120,
+    "test": 400
+  },
+  "pretraining": "ImageNet; frozen feature extractors, tuned regularized linear severity heads",
+  "validation_selection_metric": "mean of macro-F1 and quadratic weighted kappa",
+  "validation_candidates": [
+    {
+      "model": "resnet18",
+      "validation_accuracy": 0.675,
+      "selection_score": 0.6504365649353875,
+      "C": 0.01,
+      "class_weight": "balanced"
+    },
+    {
+      "model": "efficientnet_b0",
+      "validation_accuracy": 0.575,
+      "selection_score": 0.516420467091091,
+      "C": 0.01,
+      "class_weight": "balanced"
+    }
+  ],
+  "selected_models": [
+    "resnet18"
+  ],
+  "ensemble_weights": [
+    1.0
+  ],
+  "temperature": 1.2968395546510094,
+  "calibration_note": "Temperature selected on same official validation split used for model selection; not an independent calibration cohort.",
+  "test_metrics": {
+    "count": 400,
+    "class_counts": [
+      174,
+      46,
+      92,
+      68,
+      20
+    ],
+    "accuracy": 0.5575,
+    "macro_recall": 0.45553487961901407,
+    "ovr_auroc": 0.8067150897230528,
+    "per_class_recall": [
+      0.7586206896551724,
+      0.4782608695652174,
+      0.32608695652173914,
+      0.5147058823529411,
+      0.2
+    ],
+    "per_class_auroc": [
+      0.8758010375343301,
+      0.7547285679194301,
+      0.7104037267080745,
+      0.8805368532955351,
+      0.8121052631578948
+    ],
+    "confusion_matrix": [
+      [
+        132,
+        16,
+        15,
+        7,
+        4
+      ],
+      [
+        13,
+        22,
+        7,
+        4,
+        0
+      ],
+      [
+        18,
+        18,
+        30,
+        19,
+        7
+      ],
+      [
+        4,
+        3,
+        12,
+        35,
+        14
+      ],
+      [
+        3,
+        2,
+        2,
+        9,
+        4
+      ]
+    ],
+    "ece_10_bins": 0.0530271775275469,
+    "brier": 0.562291227232283,
+    "nll": 1.0858449935913086,
+    "macro_f1": 0.442925340356101,
+    "quadratic_weighted_kappa": 0.6289153606761677,
+    "balanced_accuracy": 0.45553487961901407,
+    "image_level_accuracy_ci95": [
+      0.51,
+      0.6075624999999997
+    ],
+    "referable_grade_2_plus_research": {
+      "threshold": 0.5,
+      "sensitivity": 0.75,
+      "specificity": 0.8272727272727273,
+      "auroc": 0.8762878787878788,
+      "confusion_matrix": [
+        [
+          182,
+          38
+        ],
+        [
+          45,
+          135
+        ]
+      ]
+    },
+    "abstention_experiment": {
+      "threshold": 0.7,
+      "coverage": 0.3,
+      "accuracy_among_assessed": 0.825,
+      "correct_fraction_all": 0.2475
+    }
+  },
+  "artifact_bytes": 44937436,
+  "artifact_sha256": "f2680e06b6ae68fde820d561ec9570140f4bfac47910803cfd4ca1ed77875390",
+  "export_parity_verified": true,
+  "warning": "128x128 single-source retrospective benchmark; no clinical accuracy, independent validation, patient-level CI or disease-specific multi-disease readiness inferred."
+}

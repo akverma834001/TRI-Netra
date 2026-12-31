@@ -1,10 +1,21 @@
 import json
 from datetime import datetime
-from sqlalchemy import create_engine, Column, Integer, Float, String, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, Float, String, Boolean, DateTime, Text, ForeignKey, event, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from .config import settings
 
-engine = create_engine(settings.DATABASE_URL, connect_args={"check_same_thread": False})
+engine = create_engine(settings.DATABASE_URL, **(
+    {"connect_args": {"check_same_thread": False, "timeout": 10}}
+    if settings.DATABASE_URL.startswith("sqlite:") else {"pool_pre_ping": True, "pool_size": 3, "max_overflow": 2}
+))
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine, "connect")
+    def configure_sqlite(connection, _):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA busy_timeout=10000")
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -253,13 +264,9 @@ class ResearchObservation(Base):
 
 def init_db():
     Base.metadata.create_all(bind=engine)
-    # Safe SQLite column migration for existing databases
-    with engine.connect() as conn:
-        cursor = conn.connection.cursor()
-        cursor.execute("PRAGMA table_info(eye_images)")
-        existing_cols = {row[1] for row in cursor.fetchall()}
-        
-        new_cols = [
+    # Idempotent schema migration: fail visibly if a required column cannot be added.
+    migrations = {
+        "eye_images": [
             ("optical_mode", "VARCHAR(32) DEFAULT 'MODE_2_PASSIVE_OPTIC'"),
             ("lens_power", "VARCHAR(32) DEFAULT '+20D'"),
             ("lens_distance_mm", "FLOAT DEFAULT 50.0"),
@@ -269,55 +276,38 @@ def init_db():
             ("capture_method", "VARCHAR(32) DEFAULT 'AUTONOMOUS_BEST_FRAME'"),
             ("glare_score", "FLOAT DEFAULT 0.0"),
             ("motion_score", "FLOAT DEFAULT 0.0"),
-            ("multi_frame_fused", "BOOLEAN DEFAULT 0"),
-            ("provenance_json", "TEXT DEFAULT '{}'")
-        ]
-        for col_name, col_def in new_cols:
-            if col_name not in existing_cols:
-                try:
-                    cursor.execute(f"ALTER TABLE eye_images ADD COLUMN {col_name} {col_def}")
-                except Exception:
-                    pass
-
-        # Migrate patients table
-        cursor.execute("PRAGMA table_info(patients)")
-        existing_patient_cols = {row[1] for row in cursor.fetchall()}
-        patient_new_cols = [
+            ("multi_frame_fused", "BOOLEAN DEFAULT FALSE"),
+            ("provenance_json", "TEXT DEFAULT '{}'"),
+        ],
+        "patients": [
             ("phone_number_normalized", "VARCHAR(32)"),
             ("date_of_birth", "VARCHAR(32)"),
             ("status", "VARCHAR(32) DEFAULT 'active'"),
             ("created_by", "VARCHAR(64) DEFAULT 'operator_rampur'"),
-            ("updated_at", "DATETIME")
-        ]
-        for col_name, col_def in patient_new_cols:
-            if col_name not in existing_patient_cols:
-                try:
-                    cursor.execute(f"ALTER TABLE patients ADD COLUMN {col_name} {col_def}")
-                except Exception:
-                    pass
-        try:
-            cursor.execute("CREATE INDEX IF NOT EXISTS ix_patients_phone_norm ON patients (phone_number_normalized)")
-        except Exception:
-            pass
-
-        # Migrate screenings table
-        cursor.execute("PRAGMA table_info(screenings)")
-        existing_screening_cols = {row[1] for row in cursor.fetchall()}
-        screening_new_cols = [
+            ("updated_at", "TIMESTAMP"),
+        ],
+        "screenings": [
             ("current_step", "VARCHAR(32) DEFAULT 'REGISTRATION'"),
             ("workflow_status", "VARCHAR(32) DEFAULT 'IN_PROGRESS'"),
-            ("started_at", "DATETIME"),
-            ("completed_at", "DATETIME"),
-            ("updated_at", "DATETIME")
-        ]
-        for col_name, col_def in screening_new_cols:
-            if col_name not in existing_screening_cols:
-                try:
-                    cursor.execute(f"ALTER TABLE screenings ADD COLUMN {col_name} {col_def}")
-                except Exception:
-                    pass
+            ("started_at", "TIMESTAMP"), ("completed_at", "TIMESTAMP"),
+            ("updated_at", "TIMESTAMP"),
+        ],
+    }
+    with engine.begin() as conn:
+        for table, columns in migrations.items():
+            existing = {col["name"] for col in inspect(conn).get_columns(table)}
+            for name, definition in columns:
+                if name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
+        for name, table, columns in (
+            ("ix_patients_phone_norm", "patients", "phone_number_normalized"),
+            ("ix_screenings_patient_created", "screenings", "patient_id, created_at"),
+            ("ix_screenings_facility_created", "screenings", "phc_facility, created_at"),
+            ("ix_eye_images_screening_eye", "eye_images", "screening_id, eye"),
+            ("ix_screenings_status_created", "screenings", "status, created_at"),
+        ):
+            conn.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})"))
 
-        conn.connection.commit()
 
 def get_db():
     db = SessionLocal()

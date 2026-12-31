@@ -35,3 +35,6 @@ Thumbs.db
 /research-artifact/
 /backend/storage/
 .*-test-data/
+
+*.npz
+*.db.backup

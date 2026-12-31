@@ -1,5 +1,6 @@
 import os
 import sys
+from time import perf_counter
 from pathlib import Path
 
 # Add backend directory to sys.path so app modules can be imported anywhere
@@ -21,6 +22,8 @@ from .public_demo import PUBLIC_DEMO, PublicDemoMiddleware
 from .database import init_db, SessionLocal, Patient, User
 from .auth import seed_users, decode_access_token
 from .demo_cases import seed_demo_cases
+from .security_policy import ensure_demo_database, role_allows, LoginThrottle
+from .operations import record_request
 from .ai.models import model_provenance
 
 # Import Routers
@@ -55,10 +58,27 @@ app = FastAPI(
 if PUBLIC_DEMO:
     app.add_middleware(PublicDemoMiddleware)
 
+@app.middleware("http")
+async def telemetry(request: Request, call_next):
+    start = perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        record_request(500, perf_counter() - start)
+        raise
+    record_request(response.status_code, perf_counter() - start)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
 if settings.AUTH_REQUIRED:
+    login_throttle = LoginThrottle()
     @app.middleware("http")
     async def require_research_token(request: Request, call_next):
-        path = request.url.path
+        path = request.url.path.rstrip("/") or "/"
+        if path == "/auth/login" and request.method == "POST":
+            if not login_throttle.allow(request.client.host if request.client else "unknown"):
+                return JSONResponse(status_code=429, content={"detail": "Too many login attempts; retry in one minute"}, headers={"Retry-After": "60", "Cache-Control": "no-store"})
         if request.method == "OPTIONS" or path in {"/health", "/auth/login", "/docs", "/redoc", "/openapi.json", "/"} or path.startswith("/assets/"):
             return await call_next(request)
         header = request.headers.get("authorization", "")
@@ -68,8 +88,10 @@ if settings.AUTH_REQUIRED:
             return JSONResponse(status_code=401, content={"detail": "A research API token is required"})
         with SessionLocal() as db:
             account = db.query(User).filter(User.username == payload["sub"]).first()
-            if account is None:
+            if account is None or account.role != payload.get("role"):
                 return JSONResponse(status_code=401, content={"detail": "Unknown research account"})
+            if not role_allows(account.role, request.method, path):
+                return JSONResponse(status_code=403, content={"detail": "Role is not authorized for this operation"}, headers={"Cache-Control": "no-store"})
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -121,6 +143,8 @@ def on_startup():
     init_db()
     db = SessionLocal()
     try:
+        if PUBLIC_DEMO:
+            ensure_demo_database(db)
         print("[*] Seeding default RBAC users...")
         seed_users(db)
         
@@ -147,7 +171,9 @@ def health_check():
         "project": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "model": model_provenance(),
-        "persistent_data_configured": bool(os.environ.get("TRINETRA_DATA_DIR")),
+        "persistent_data_configured": bool(os.environ.get("TRINETRA_DATA_DIR") or os.environ.get("TRINETRA_DATABASE_URL")),
+        "database_engine": "postgresql" if settings.DATABASE_URL.startswith("postgresql") else "sqlite",
+        "benchmark_scope": "PUBLIC_BENCHMARK_RESEARCH",
         "disclaimer": settings.DISCLAIMER,
         "engine_architecture": "SEE (Optical Gatekeeper) • UNDERSTAND (Anatomy & Neuro-Symbolic AI) • ACT (Review & Telemedicine)"
     }
