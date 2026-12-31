@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from .config import settings, STORAGE_DIR
+from .public_demo import PUBLIC_DEMO, PublicDemoMiddleware
 from .database import init_db, SessionLocal, Patient
 from .auth import seed_users
 from .demo_cases import seed_demo_cases
@@ -48,6 +49,9 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc"
 )
+
+if PUBLIC_DEMO:
+    app.add_middleware(PublicDemoMiddleware)
 
 # CORS Middleware - allows frontend from Vercel, Render, or localhost
 cors_origins_env = os.environ.get("CORS_ORIGINS", "*")
@@ -84,6 +88,11 @@ app.include_router(realtime_routes.router)
 
 @app.on_event("startup")
 def on_startup():
+    if PUBLIC_DEMO:
+        import cv2
+        import torch
+        cv2.setNumThreads(1)
+        torch.set_num_threads(1)
     print(f"[*] Initializing {settings.PROJECT_NAME} database...")
     init_db()
     db = SessionLocal()
@@ -108,6 +117,8 @@ def on_startup():
 def health_check():
     return {
         "status": "healthy",
+        "public_demo": PUBLIC_DEMO,
+        "data_scope": "synthetic demonstration only" if PUBLIC_DEMO else "local prototype",
         "project": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "disclaimer": settings.DISCLAIMER,

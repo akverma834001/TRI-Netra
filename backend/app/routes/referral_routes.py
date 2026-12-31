@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db, ScreeningSession, Referral, AuditLog, User
 from ..schemas import ReferralCreateRequest, ReferralResponse
 from ..auth import get_current_user
+from ..public_demo import PUBLIC_DEMO
 
 router = APIRouter(prefix="/referrals", tags=["Referral & Patient Communication"])
 
@@ -146,6 +147,10 @@ def generate_referral(
     if not screening:
         raise HTTPException(status_code=404, detail="Screening session not found")
         
+    if PUBLIC_DEMO:
+        # Use generated example notes only; do not retain visitor-provided text.
+        req = ReferralCreateRequest()
+
     # Automatically evaluate priority rule if not overridden
     auto_priority = evaluate_referral_priority(screening)
     priority = req.priority if req.priority != "ROUTINE" else auto_priority
@@ -205,6 +210,11 @@ def update_referral_status(
         
     referral.status = status_val
     if scheduled_date:
+        if PUBLIC_DEMO:
+            try:
+                scheduled_date = datetime.strptime(scheduled_date, "%Y-%m-%d").strftime("%Y-%m-%d")
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Use a demonstration date in YYYY-MM-DD format.")
         referral.scheduled_date = scheduled_date
     referral.updated_at = datetime.utcnow()
     db.commit()

@@ -6,6 +6,7 @@ from .database import Patient, ScreeningSession, EyeImage, AIResult, BiomarkerRe
 from .ai.generator import generate_procedural_fundus, ensure_demo_dataset_staged
 from .ai.pipeline import execute_complete_ai_pipeline
 from .config import ORIGINAL_IMG_DIR
+from .public_demo import PUBLIC_DEMO
 
 DEMO_PATIENTS_CONFIG = [
     {
@@ -138,7 +139,7 @@ def seed_demo_cases(db: Session):
                 full_name=cfg["name"],
                 age=cfg["age"],
                 sex=cfg["sex"],
-                phone="+91 98765 43210",
+                phone=None if PUBLIC_DEMO else "+91 98765 43210",
                 address="Rampur Rural Sub-District",
                 diabetes_type=cfg["diabetes_type"],
                 diabetes_duration_years=cfg["duration"],

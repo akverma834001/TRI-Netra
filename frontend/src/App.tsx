@@ -18,6 +18,8 @@ import { OfflineSyncCenter } from './pages/OfflineSyncCenter';
 import { SimulationCenter } from './pages/SimulationCenter';
 import { ValidationCenter } from './pages/ValidationCenter';
 
+const PUBLIC_DEMO = import.meta.env.VITE_PUBLIC_DEMO === 'true';
+
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('landing');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -111,7 +113,7 @@ export const App: React.FC = () => {
   return (
     <div className="app-container">
       {/* Top Clinical Safety Position Banner */}
-      <DisclaimerBanner />
+      <DisclaimerBanner text={PUBLIC_DEMO ? 'Research / Demonstration Prototype — Synthetic cases only; untrained prototype model. No real patient data or diagnostic use. All metrics and referrals are illustrative.' : undefined} />
 
       {/* Main Navbar */}
       <Navbar
@@ -145,7 +147,15 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeTab === 'operator' && (
+        {activeTab === 'operator' && PUBLIC_DEMO && (
+          <section className="card" style={{ padding: '32px', margin: '24px 0' }}>
+            <h2>Hosted screening demonstration</h2>
+            <p>Explore the existing synthetic retinal cases, review images and AI evidence, and generate demonstration referrals. Real patient registration and image capture are available only in the local research installation.</p>
+            <button className="btn btn-primary" onClick={() => handleSelectDemoCase('SCR-DEMO-03')}>Open synthetic screening case</button>
+            <button className="btn btn-secondary" style={{ marginLeft: 12 }} onClick={() => setActiveTab('landing')}>All demo cases</button>
+          </section>
+        )}
+        {activeTab === 'operator' && !PUBLIC_DEMO && (
           <OperatorWorkflow
             onScreeningCompleted={handleScreeningCompleted}
             lang={lang}

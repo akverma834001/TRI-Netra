@@ -1,5 +1,6 @@
 import numpy as np
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from ..public_demo import PUBLIC_DEMO
 from ..schemas import OperationalSimRequest, NetworkSimConfigRequest
 from .sync_routes import CURRENT_NETWORK_STATE
 
@@ -11,6 +12,8 @@ def get_network_simulation():
 
 @router.post("/network")
 def configure_network_simulation(req: NetworkSimConfigRequest):
+    if PUBLIC_DEMO and not (req.mode in {"Mode A", "Mode B", "Mode C"} and 0 <= req.bandwidth_kbps <= 100000 and 0 <= req.packet_loss_rate <= 1 and 0 <= req.latency_ms <= 60000):
+        raise HTTPException(status_code=422, detail="Network values outside supported demonstration range.")
     CURRENT_NETWORK_STATE["mode"] = req.mode
     CURRENT_NETWORK_STATE["bandwidth_kbps"] = req.bandwidth_kbps
     CURRENT_NETWORK_STATE["packet_loss_rate"] = req.packet_loss_rate
@@ -33,6 +36,8 @@ def run_operational_simulation(req: OperationalSimRequest):
     Uses Poisson arrival distributions, log-normal operator capture times,
     edge inference latencies, network upload latencies, and M/M/c specialist review queues.
     """
+    if PUBLIC_DEMO and not (1 <= req.num_phcs <= 100 and 1 <= req.patients_per_day_per_phc <= 500 and 1 <= req.specialist_count <= 100 and 0 < req.avg_specialist_review_min <= 120 and 0 <= req.edge_rejection_rate <= 1 and 0 <= req.packet_loss_rate <= 1 and 0 < req.network_bandwidth_kbps <= 100000 and 0 < req.avg_inference_sec <= 60):
+        raise HTTPException(status_code=422, detail="Simulation values outside supported demonstration range.")
     np.random.seed(42)  # Reproducible stochastic baseline
     
     total_expected_patients = req.num_phcs * req.patients_per_day_per_phc  # e.g., 20 * 25 = 500
@@ -77,7 +82,7 @@ def run_operational_simulation(req: OperationalSimRequest):
             "completed": screened_successfully,
             "recaptures": rejections,
             "referrals": referral_count,
-            "avg_capture_min": round(float(np.mean(capture_times)), 2)
+            "avg_capture_min": round(float(np.mean(capture_times)) if num_patients else 0.0, 2)
         })
 
     # 2. Telemedicine Specialist Review Queue Simulation (M/M/c Queue)
@@ -135,8 +140,8 @@ def run_operational_simulation(req: OperationalSimRequest):
             "total_edge_recaptures": total_edge_rejected,
             "edge_recapture_rate_pct": round((total_edge_rejected / total_expected_patients) * 100.0, 1),
             "total_referrals_generated": total_referrals,
-            "referral_rate_pct": round((total_referrals / total_screened) * 100.0, 1),
-            "avg_patient_screening_time_min": round(float(np.mean(waiting_times_minutes)), 1),
+            "referral_rate_pct": round((total_referrals / max(1, total_screened)) * 100.0, 1),
+            "avg_patient_screening_time_min": round(float(np.mean(waiting_times_minutes)) if waiting_times_minutes else 0.0, 1),
             "avg_edge_inference_sec": req.avg_inference_sec,
             "avg_upload_time_sec": upload_time_sec,
             "dropped_uploads": dropped_uploads,

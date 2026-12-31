@@ -93,7 +93,11 @@ export const api = {
   },
 
   getMe: async (): Promise<User> => {
-    const res = await fetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
+    let res = await fetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
+    if (res.status === 401 && authToken && import.meta.env.VITE_PUBLIC_DEMO === 'true') {
+      setAuthToken(null);
+      res = await fetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
+    }
     return readJson(res);
   },
 

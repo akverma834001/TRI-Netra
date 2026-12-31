@@ -1,4 +1,6 @@
 import os
+import secrets
+from .public_demo import PUBLIC_DEMO
 from pathlib import Path
 from dataclasses import dataclass
 
@@ -42,7 +44,7 @@ class Settings:
     # Grade 4 or PDR evidence or Macular risk -> Emergency / Immediate escalation
     
     # Secret Key for prototype session tokens
-    SECRET_KEY: str = "trinetra-teleophthalmology-secret-key-2026"
+    SECRET_KEY: str = os.environ.get("TRINETRA_SECRET_KEY") or (secrets.token_urlsafe(48) if PUBLIC_DEMO else "trinetra-teleophthalmology-secret-key-2026")
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
 

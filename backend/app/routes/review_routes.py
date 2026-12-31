@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db, ScreeningSession, ClinicalReview, AuditLog, User
 from ..schemas import ClinicalReviewRequest
 from ..auth import get_current_user
+from ..public_demo import PUBLIC_DEMO
 
 router = APIRouter(prefix="/reviews", tags=["Clinical Review & Human-in-the-Loop"])
 
@@ -19,6 +20,16 @@ def submit_clinical_review(
     if not screening:
         raise HTTPException(status_code=404, detail="Screening session not found")
         
+    if PUBLIC_DEMO:
+        # Accept only predefined synthetic decisions; never persist visitor-entered notes.
+        if req.decision not in {"CONFIRM", "MODIFY", "REQUEST_RECAPTURE", "ESCALATE", "UNABLE_TO_ASSESS"}:
+            raise HTTPException(status_code=400, detail="Select a valid demonstration decision.")
+        if req.decision == "MODIFY" and req.override_grade not in {"0", "1", "2", "3", "4", "U"}:
+            raise HTTPException(status_code=400, detail="Select a valid demonstration grade.")
+        req.override_grade = req.override_grade if req.decision == "MODIFY" else None
+        req.override_reason = "Synthetic case review demonstration" if req.decision == "MODIFY" else None
+        req.specialist_notes = "Synthetic portfolio demonstration; not a clinical record."
+
     # If modifying, an override reason is mandatory
     if req.decision == "MODIFY" and not req.override_reason:
         raise HTTPException(status_code=400, detail="Override reason is required when modifying AI assessment.")

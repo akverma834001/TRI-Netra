@@ -19,6 +19,7 @@ export const SpecialistReview: React.FC<Props> = ({
   lang
 }) => {
   const t = translations[lang];
+  const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true';
   const [screening, setScreening] = useState<ScreeningSession | null>(null);
   const [activeEye, setActiveEye] = useState<'OD' | 'OS'>('OD');
   const [loading, setLoading] = useState(true);
@@ -62,8 +63,8 @@ export const SpecialistReview: React.FC<Props> = ({
       await api.submitReview(screening.id, {
         decision,
         override_grade: decision === 'MODIFY' ? overrideGrade : undefined,
-        override_reason: decision === 'MODIFY' ? overrideReason : undefined,
-        specialist_notes: specialistNotes
+        override_reason: decision === 'MODIFY' ? (publicDemo ? "Synthetic case review demonstration" : overrideReason) : undefined,
+        specialist_notes: publicDemo ? "" : specialistNotes
       });
       setReviewSubmitted(true);
       alert(`Clinician review recorded: ${decision}`);
@@ -308,7 +309,8 @@ export const SpecialistReview: React.FC<Props> = ({
                   <label className="form-label">Mandatory Clinical Override Rationale</label>
                   <input
                     className="form-input"
-                    value={overrideReason}
+                    value={publicDemo ? "Synthetic case review demonstration" : overrideReason}
+                    readOnly={publicDemo}
                     onChange={e => setOverrideReason(e.target.value)}
                     placeholder="Document clinical justification for audit log"
                   />
@@ -321,7 +323,8 @@ export const SpecialistReview: React.FC<Props> = ({
               <textarea
                 className="form-textarea"
                 rows={3}
-                value={specialistNotes}
+                value={publicDemo ? "Synthetic portfolio demonstration; not a clinical record." : specialistNotes}
+                readOnly={publicDemo}
                 onChange={e => setSpecialistNotes(e.target.value)}
                 placeholder="Enter notes for primary care operator or patient referral note..."
               />
