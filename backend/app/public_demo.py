@@ -15,7 +15,7 @@ def allowed_demo_request(method: str, path: str) -> bool:
     if method in {"GET", "HEAD", "OPTIONS"}:
         return path != "/patients/lookup"
     if method == "POST":
-        if path in {"/auth/switch-role", "/simulation/network", "/simulation/operational", "/sync/trigger"}:
+        if path in {"/auth/switch-role", "/simulation/network", "/simulation/operational", "/sync/trigger", "/research/observations"}:
             return True
         return bool(re.fullmatch(rf"/(?:reviews|referrals/generate|sync/enqueue|ai/analyze-screening)/{DEMO_SCREENING}|/ai/analyze-image/{DEMO_IMAGE}", path))
     if method == "PATCH":

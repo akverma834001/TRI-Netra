@@ -23,3 +23,15 @@ frontend/dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Research data and model artifacts (never commit identifiable or licensed data)
+*.db
+*.db-shm
+*.db-wal
+*.pt
+*.pth
+*.onnx
+/research-data/
+/research-artifact/
+/backend/storage/
+.*-test-data/

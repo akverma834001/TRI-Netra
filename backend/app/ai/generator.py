@@ -1,4 +1,5 @@
 import cv2
+import hashlib
 import numpy as np
 from typing import Dict, Any, Tuple
 from pathlib import Path
@@ -31,8 +32,8 @@ def generate_procedural_fundus(case_type: str, eye: str = "OD", size: int = 512)
     falloff = np.clip(1.0 - 0.28 * (dist_from_center / radius)**2, 0.4, 1.0)
     
     # Add choroidal texture noise
-    np.random.seed(abs(hash(case_type + eye)) % (2**31))
-    noise = cv2.GaussianBlur(np.random.normal(0, 7, (h, w)), (21, 21), 0)
+    rng = np.random.RandomState(int.from_bytes(hashlib.sha256((case_type + eye).encode()).digest()[:4], "big"))
+    noise = cv2.GaussianBlur(rng.normal(0, 7, (h, w)), (21, 21), 0)
     
     b_ch = np.clip((base_b + noise * 0.5) * falloff, 0, 255).astype(np.uint8)
     g_ch = np.clip((base_g + noise * 0.8) * falloff, 0, 255).astype(np.uint8)
@@ -102,13 +103,13 @@ def generate_procedural_fundus(case_type: str, eye: str = "OD", size: int = 512)
         metadata.update({"label": "Moderate NPDR", "expected_grade": 2, "referral": "URGENT"})
         # Multiple MAs + Blot hemorrhages + small exudates outside 1DD
         for _ in range(16):
-            rx = int(np.random.normal(fovea_x, 80))
-            ry = int(np.random.normal(fovea_y, 80))
-            cv2.circle(fundus, (rx, ry), np.random.randint(2, 4), (5, 10, 75), -1)
+            rx = int(rng.normal(fovea_x, 80))
+            ry = int(rng.normal(fovea_y, 80))
+            cv2.circle(fundus, (rx, ry), rng.randint(2, 4), (5, 10, 75), -1)
         # 4 blot hemorrhages
         for hx, hy in [(fovea_x - 90, fovea_y + 80), (fovea_x + 120, fovea_y - 90),
                        (disc_x - 40, disc_y + 110), (fovea_x - 120, fovea_y - 60)]:
-            cv2.ellipse(fundus, (hx, hy), (10, 7), np.random.randint(0, 180), 0, 360, (5, 8, 65), -1)
+            cv2.ellipse(fundus, (hx, hy), (10, 7), rng.randint(0, 180), 0, 360, (5, 8, 65), -1)
         # Exudates outside 1.5 DD
         for ex, ey in [(fovea_x + 150, fovea_y + 90), (fovea_x + 160, fovea_y + 105)]:
             cv2.circle(fundus, (ex, ey), 5, (130, 240, 255), -1)
@@ -119,9 +120,9 @@ def generate_procedural_fundus(case_type: str, eye: str = "OD", size: int = 512)
         for qx, qy in [(center[0] - 110, center[1] - 110), (center[0] + 110, center[1] - 110),
                        (center[0] - 110, center[1] + 110), (center[0] + 110, center[1] + 110)]:
             for _ in range(4):
-                hx = qx + np.random.randint(-35, 35)
-                hy = qy + np.random.randint(-35, 35)
-                cv2.ellipse(fundus, (hx, hy), (14, 9), np.random.randint(0, 180), 0, 360, (2, 5, 55), -1)
+                hx = qx + rng.randint(-35, 35)
+                hy = qy + rng.randint(-35, 35)
+                cv2.ellipse(fundus, (hx, hy), (14, 9), rng.randint(0, 180), 0, 360, (2, 5, 55), -1)
         # Tortuous dilated vessels
         cv2.polylines(fundus, [np.array([(fovea_x-50, fovea_y-130), (fovea_x-20, fovea_y-120),
                                          (fovea_x-70, fovea_y-100), (fovea_x-10, fovea_y-80)])], False, vessel_color, 5)
@@ -130,7 +131,7 @@ def generate_procedural_fundus(case_type: str, eye: str = "OD", size: int = 512)
         metadata.update({"label": "Proliferative DR", "expected_grade": 4, "referral": "EMERGENCY"})
         # Neovascularization at the disc (NVD) - fine tangled vessel fronds
         for i in range(12):
-            ang = np.random.uniform(0, 2 * np.pi)
+            ang = rng.uniform(0, 2 * np.pi)
             nx = int(disc_x + (disc_radius + 15) * np.cos(ang))
             ny = int(disc_y + (disc_radius + 15) * np.sin(ang))
             cv2.line(fundus, (disc_x, disc_y), (nx, ny), (8, 15, 80), 1)
@@ -141,9 +142,9 @@ def generate_procedural_fundus(case_type: str, eye: str = "OD", size: int = 512)
         metadata.update({"label": "Macular/DME Risk Flag", "expected_grade": 2, "macular_risk": True, "referral": "EMERGENCY"})
         # Circinate ring of bright yellow hard exudates invading the foveal zone (< 1 DD)
         for ang in np.linspace(0, 2 * np.pi, 14):
-            ex = int(fovea_x + (disc_radius * 0.75) * np.cos(ang) + np.random.randint(-4, 4))
-            ey = int(fovea_y + (disc_radius * 0.75) * np.sin(ang) + np.random.randint(-4, 4))
-            cv2.circle(fundus, (ex, ey), np.random.randint(4, 7), (120, 245, 255), -1)
+            ex = int(fovea_x + (disc_radius * 0.75) * np.cos(ang) + rng.randint(-4, 4))
+            ey = int(fovea_y + (disc_radius * 0.75) * np.sin(ang) + rng.randint(-4, 4))
+            cv2.circle(fundus, (ex, ey), rng.randint(4, 7), (120, 245, 255), -1)
         # Center foveal exudate spec
         cv2.circle(fundus, (fovea_x + 5, fovea_y - 4), 5, (130, 250, 255), -1)
         
@@ -162,8 +163,8 @@ def generate_procedural_fundus(case_type: str, eye: str = "OD", size: int = 512)
         # Ambiguous presentation: few borderline lesions, mild focus degradation
         fundus = cv2.GaussianBlur(fundus, (7, 7), 0)
         for _ in range(8):
-            rx = int(np.random.normal(fovea_x, 60))
-            ry = int(np.random.normal(fovea_y, 60))
+            rx = int(rng.normal(fovea_x, 60))
+            ry = int(rng.normal(fovea_y, 60))
             cv2.circle(fundus, (rx, ry), 3, (8, 14, 70), -1)
             
     elif case_type == "CASE_I_OOD":

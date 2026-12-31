@@ -120,6 +120,8 @@ def evaluate_image_quality(img_bgr: np.ndarray) -> Dict[str, Any]:
     Combines FOV adequacy, 8x8 Illumination uniformity, and Focus sharpness.
     Produces comprehensive quality score, status, failure reasons, and operator guidance.
     """
+    if img_bgr.ndim != 3 or img_bgr.shape[2] != 3 or min(img_bgr.shape[:2]) < 8:
+        raise ValueError("Expected a BGR image of at least 8 x 8 pixels")
     fov_mask, fov_ratio = extract_fov_mask(img_bgr)
     illum_std, heatmap_bgr, is_uniform, affected_sectors = assess_illumination_grid(img_bgr, fov_mask)
     lap_var, tenengrad, is_sharp = calculate_focus_sharpness(img_bgr, fov_mask)
@@ -149,6 +151,16 @@ def evaluate_image_quality(img_bgr: np.ndarray) -> Dict[str, Any]:
         elif any("Shadow" in s for s in affected_sectors):
             guidance_instructions.append("TOO DARK — REPOSITION CAMERA AXIS")
             
+    # Evaluate exposure inside the aperture, not the surrounding black border.
+    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+    inside = gray[fov_mask > 0]
+    exposure_mean = float(inside.mean()) if inside.size else 0.0
+    shadow_fraction = float((inside < 25).mean()) if inside.size else 1.0
+    glare_fraction = float((inside > 240).mean()) if inside.size else 0.0
+    exposure_rejected = exposure_mean < 30 or exposure_mean > 230 or glare_fraction > .35 or shadow_fraction > .65
+    if exposure_rejected:
+        failure_reasons.append("Extreme exposure / clipped retinal aperture")
+        guidance_instructions.append("ADJUST EXPOSURE — RECAPTURE")
     # Compute overall quality score (0 to 100)
     # Weights: Focus (45%), Illumination (35%), FOV coverage (20%)
     focus_score_norm = min(100.0, (lap_var / settings.DEFAULT_FOCUS_THRESHOLD) * 100.0)
@@ -160,7 +172,7 @@ def evaluate_image_quality(img_bgr: np.ndarray) -> Dict[str, Any]:
     
     # Determine Quality Status
     # Ungradable if focus is severely low (<75), or both focus and illumination fail, or score < 52
-    if lap_var < 75.0 or (not is_sharp and not is_uniform) or overall_quality_score < 52.0:
+    if fov_ratio < settings.DEFAULT_FOV_MIN_RATIO or exposure_rejected or lap_var < 75.0 or (not is_sharp and not is_uniform) or overall_quality_score < 52.0:
         quality_status = "Ungradable"
         guidance = guidance_instructions[0] if guidance_instructions else "RECAPTURE RECOMMENDED"
         passed = False
@@ -175,8 +187,6 @@ def evaluate_image_quality(img_bgr: np.ndarray) -> Dict[str, Any]:
     else:
         quality_status = "Marginal"
         guidance = guidance_instructions[0] if guidance_instructions else "MARGINAL QUALITY — REVIEW CAREFULLY"
-        passed = True
-        guidance = guidance_instructions[0] if guidance_instructions else "RECAPTURE RECOMMENDED"
         passed = False
         
     return {
@@ -187,6 +197,9 @@ def evaluate_image_quality(img_bgr: np.ndarray) -> Dict[str, Any]:
         "tenengrad_energy": round(tenengrad, 1),
         "illumination_std": round(illum_std, 1),
         "fov_ratio": round(fov_ratio, 3),
+        "exposure_mean": round(exposure_mean, 2),
+        "shadow_fraction": round(shadow_fraction, 4),
+        "glare_fraction": round(glare_fraction, 4),
         "failure_reasons": failure_reasons,
         "affected_sectors": affected_sectors[:4],
         "guidance_message": guidance,

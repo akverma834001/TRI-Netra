@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { api } from './services/api';
+import { api, setAuthToken } from './services/api';
 import { User, SyncStatus } from './types';
 import { Language } from './i18n/translations';
 
@@ -17,10 +17,25 @@ import { ReferralManagement } from './pages/ReferralManagement';
 import { OfflineSyncCenter } from './pages/OfflineSyncCenter';
 import { SimulationCenter } from './pages/SimulationCenter';
 import { ValidationCenter } from './pages/ValidationCenter';
+import { ResearchLab } from './pages/ResearchLab';
 
 const PUBLIC_DEMO = import.meta.env.VITE_PUBLIC_DEMO === 'true';
 
 export const App: React.FC = () => {
+  const [authMode, setAuthMode] = useState<'checking' | 'demo' | 'strict' | 'unavailable'>(PUBLIC_DEMO ? 'demo' : 'checking');
+  const [signedIn, setSignedIn] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+  const checkAuthMode = async () => {
+    try {
+      const health = await api.getHealth();
+      if (health.auth_required) { setAuthToken(null); setAuthMode('strict'); }
+      else setAuthMode('demo');
+    } catch { setAuthMode('unavailable'); }
+  };
+  useEffect(() => { if (!PUBLIC_DEMO) void checkAuthMode(); }, []);
   const [activeTab, setActiveTab] = useState<string>('landing');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [lang, setLang] = useState<Language>('en');
@@ -49,6 +64,7 @@ export const App: React.FC = () => {
 
   // Initial user fetch & sync status
   useEffect(() => {
+    if (authMode !== "demo" && !(authMode === "strict" && signedIn)) return;
     const init = async () => {
       try {
         const u = await api.getMe();
@@ -81,7 +97,7 @@ export const App: React.FC = () => {
     };
     timer = setTimeout(poll, 10000);
     return () => { stopped = true; clearTimeout(timer); };
-  }, []);
+  }, [authMode, signedIn]);
 
   const handleSwitchRole = async (role: string) => {
     try {
@@ -116,6 +132,16 @@ export const App: React.FC = () => {
     setActiveTab('referrals');
   };
 
+  if (authMode === 'checking') return <main className="main-content"><section className="card">Checking research access…</section></main>;
+  if (authMode === 'unavailable') return <main className="main-content"><section className="card"><h2>Research backend unavailable</h2><button className="btn btn-primary" onClick={() => void checkAuthMode()}>Retry</button></section></main>;
+  if (authMode === 'strict' && !signedIn) return <main className="main-content"><DisclaimerBanner /><section className="card" style={{maxWidth:420,margin:'48px auto'}}>
+    <h2>TRI-Netra research sign in</h2><p>Use an account provisioned by your local administrator. Research data only.</p>
+    <form onSubmit={async e=>{e.preventDefault();setLoggingIn(true);setLoginError('');try{const result=await api.login(username,password,false);setCurrentUser(result.user);setSignedIn(true);setPassword('');}catch{setLoginError('Sign-in failed. Check your credentials and backend.');}finally{setLoggingIn(false);}}}>
+      <label>Username<input className="form-input" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)} /></label>
+      <label>Password<input className="form-input" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} /></label>
+      <button className="btn btn-primary" disabled={loggingIn} type="submit">Sign in</button>
+      {loginError && <p role="alert">{loginError}</p>}
+    </form></section></main>;
   return (
     <div className="app-container">
       {/* Top Clinical Safety Position Banner */}
@@ -132,6 +158,8 @@ export const App: React.FC = () => {
         currentUser={currentUser}
         onSwitchRole={handleSwitchRole}
         syncStatus={syncStatus}
+        strictAuth={authMode === "strict"}
+        onSignOut={()=>{setAuthToken(null);setSignedIn(false);setActiveTab("landing");setSyncStatus(null);}}
       />
 
       {/* Main Content Router */}
@@ -201,6 +229,8 @@ export const App: React.FC = () => {
             lang={lang}
           />
         )}
+
+        {activeTab === 'research' && <ResearchLab lang={lang} screeningId={selectedScreeningId} publicDemo={PUBLIC_DEMO} />}
 
         {activeTab === 'validation' && (
           <ValidationCenter

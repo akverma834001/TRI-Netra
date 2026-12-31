@@ -428,3 +428,16 @@ code, pre, .font-mono {
 .pulse-glow {
   animation: pulseGlow 2.5s infinite ease-in-out;
 }
+
+/* Research lab retains the existing clinical palette and layout. */
+.navbar { flex-wrap: wrap; gap: 8px; }
+.nav-left { flex-wrap: wrap; min-width: 0; flex: 1; }
+.nav-links { flex-wrap: wrap; }
+.research-lab th, .research-lab td { text-align: left; padding: 7px; border-bottom: 1px solid var(--border-color); }
+.research-lab label { font-size: 13px; font-weight: 600; }
+.research-lab h3, .research-lab h4 { margin: 8px 0; }
+@media print {
+  .navbar, .disclaimer-banner, .research-no-print { display:none !important; }
+  .research-print { color: #111 !important; background: white !important; border: none !important; box-shadow:none !important; }
+  .research-print * { color: #111 !important; }
+}

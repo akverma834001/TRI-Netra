@@ -32,3 +32,14 @@ def test_hosted_demo_end_to_end():
         assert client.post("/screenings/SCR-DEMO-03/upload-eye").status_code == 403
         assert client.post("/auth/switch-role?role=ophthalmologist").status_code == 200
         assert client.get("/sync/status").json()["sync_scope"] == "SIMULATED_LOCAL_QUEUE"
+
+        from uuid import uuid4
+        research = client.get("/research/status").json()
+        assert research["research_model"]["deployment"] == "NOT_DEPLOYED_FOR_SCREENING"
+        assert research["research_model"]["smoke_test"]["scope"] == "synthetic_smoke"
+        event = {"event_id": str(uuid4()), "screening_id": "SCR-DEMO-03", "eye": "OD", "reason": "QUALITY"}
+        receipt = client.post("/research/observations", json=event)
+        assert receipt.status_code == 200 and receipt.json()["received"]
+        assert client.post("/research/observations", json=event).json() == receipt.json()
+        assert client.post("/research/observations", json={**event, "screening_id": "REAL"}).status_code == 400
+        assert client.get("/research/screenings/SCR-DEMO-03/report").json()["scope"] == "SYNTHETIC"

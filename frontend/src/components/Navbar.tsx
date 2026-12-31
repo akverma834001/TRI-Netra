@@ -13,6 +13,8 @@ interface Props {
   currentUser: User;
   onSwitchRole: (role: string) => void;
   syncStatus: SyncStatus | null;
+  strictAuth?: boolean;
+  onSignOut: () => void;
 }
 
 export const Navbar: React.FC<Props> = ({
@@ -24,7 +26,7 @@ export const Navbar: React.FC<Props> = ({
   toggleTheme,
   currentUser,
   onSwitchRole,
-  syncStatus
+  syncStatus, strictAuth, onSignOut
 }) => {
   const t = translations[lang];
 
@@ -128,6 +130,7 @@ export const Navbar: React.FC<Props> = ({
           >
             {t.nav_validation}
           </button>
+          <button className={`nav-link ${activeTab === 'research' ? 'active' : ''}`} onClick={() => setActiveTab('research')}>{lang === 'hi' ? 'शोध लैब' : 'Research Lab'}</button>
         </nav>
       </div>
 
@@ -135,7 +138,7 @@ export const Navbar: React.FC<Props> = ({
         {getNetworkBadge()}
 
         {/* Role Switcher */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        {strictAuth ? <button className="btn btn-secondary btn-sm" onClick={onSignOut}>{lang === "hi" ? "साइन आउट" : "Sign out"} ({currentUser.role})</button> : <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Shield size={14} color="var(--brand-cyan)" />
           <select
             className="form-select"
@@ -150,7 +153,7 @@ export const Navbar: React.FC<Props> = ({
             <option value="ml_admin">ML / Research Admin (Dr. Verma)</option>
             <option value="sysadmin">System Admin (V. K. Meena)</option>
           </select>
-        </div>
+        </div>}
 
         {/* Language Toggle */}
         <button

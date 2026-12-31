@@ -30,9 +30,9 @@ async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> 
 
 let authToken: string | null = localStorage.getItem('trinetra_token');
 
-export const setAuthToken = (token: string | null) => {
+export const setAuthToken = (token: string | null, persist = true) => {
   authToken = token;
-  if (token) {
+  if (token && persist) {
     localStorage.setItem('trinetra_token', token);
   } else {
     localStorage.removeItem('trinetra_token');
@@ -86,7 +86,7 @@ export const api = {
   },
 
   // Auth
-  login: async (username: string, password: string) => {
+  login: async (username: string, password: string, persist = false) => {
     const res = await apiFetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -94,7 +94,7 @@ export const api = {
     });
     if (!res.ok) throw new Error('Invalid credentials');
     const data = await readJson(res);
-    setAuthToken(data.access_token);
+    setAuthToken(data.access_token, persist);
     return data;
   },
 
@@ -541,6 +541,22 @@ export const api = {
       body: formData
     });
     return readJson(res);
+  },
+
+  getCurationQueue: async () => readArray(await apiFetch(`${API_BASE}/training/curation-queue`, { headers: getHeaders() })),
+  getResearchStatus: async () => readJson(await apiFetch(`${API_BASE}/research/status`, { headers: getHeaders() })),
+  getResearchReport: async (id: string) => readJson(await apiFetch(`${API_BASE}/research/screenings/${encodeURIComponent(id)}/report`, { headers: getHeaders() })),
+  sendResearchObservation: async (event: { event_id: string; screening_id: string; eye: string; reason: string }) =>
+    readJson(await apiFetch(`${API_BASE}/research/observations`, { method: 'POST', headers: { ...getHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(event) })),
+  fetchRetinalImage: async (url: string) => {
+    const expected = new URL(API_BASE || '/', location.origin);
+    const target = new URL(url, location.origin);
+    if (target.origin !== expected.origin || !target.pathname.startsWith(expected.pathname.replace(/\/$/, '') + '/storage/')) {
+      throw new Error('Invalid retinal media URL');
+    }
+    const res = await apiFetch(target.toString(), { headers: getHeaders(), cache: 'no-store' });
+    if (!res.ok || !(res.headers.get('content-type') || '').startsWith('image/')) throw new Error('Retinal image unavailable');
+    return res.blob();
   },
 
   getImageUrl: (relPath: string) => {

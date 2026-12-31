@@ -22,7 +22,7 @@ for d in [STORAGE_DIR, ORIGINAL_IMG_DIR, PROCESSED_IMG_DIR, MASKS_DIR, HEATMAPS_
 
 class Settings:
     PROJECT_NAME: str = "Project Trinetra (त्रिनेत्र)"
-    VERSION: str = "1.0.0-prototype"
+    VERSION: str = "2.0.0-research"
     DISCLAIMER: str = "Research / Demonstration Prototype — Not a Clinically Validated Diagnostic Device"
     
     # Database

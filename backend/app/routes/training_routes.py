@@ -3,9 +3,10 @@ from datetime import datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from ..database import get_db, ModelRegistryEntry, AuditLog, User
+from ..database import get_db, ModelRegistryEntry, AuditLog, User, ScreeningSession
 from ..auth import get_current_user
-from ..config import DATASETS_DIR
+from ..config import DATASETS_DIR, settings
+from ..public_demo import PUBLIC_DEMO
 
 router = APIRouter(prefix="/training", tags=["AI Training & Model Center"])
 
@@ -43,6 +44,12 @@ def flag_case_for_active_learning(
     current_user: User = Depends(get_current_user)
 ):
     """Flags a challenging or borderline case for research dataset de-identification and future training."""
+    if settings.AUTH_REQUIRED and current_user.role not in {"ophthalmologist", "ml_admin"}:
+        raise HTTPException(status_code=403, detail="Research or specialist role required")
+    if not db.get(ScreeningSession, screening_id):
+        raise HTTPException(status_code=404, detail="Screening not found")
+    if not reason.strip() or len(reason) > 250:
+        raise HTTPException(status_code=400, detail="Provide a short research reason")
     audit = AuditLog(
         user_id=str(current_user.id),
         username=current_user.username,
@@ -50,8 +57,18 @@ def flag_case_for_active_learning(
         action="ACTIVE_LEARNING_FLAG",
         target_type="screening",
         target_id=screening_id,
-        metadata_json=f'{{"reason": "{reason}", "flagged_by": "{current_user.full_name}"}}'
+        metadata_json=json.dumps({"reason": reason, "flagged_by": current_user.full_name})
     )
     db.add(audit)
     db.commit()
     return {"message": "Case safely flagged for governance review and active learning curation."}
+
+@router.get("/curation-queue")
+def list_curation_queue(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if PUBLIC_DEMO:
+        return []
+    if settings.AUTH_REQUIRED and current_user.role not in {"ophthalmologist", "ml_admin"}:
+        raise HTTPException(status_code=403, detail="Research or specialist role required")
+    flags = db.query(AuditLog).filter(AuditLog.action == "ACTIVE_LEARNING_FLAG").order_by(AuditLog.created_at.desc()).limit(50).all()
+    # No patient identifiers, images or free-text reviewer notes are exported.
+    return [{"screening_id": f.target_id, "flagged_at": f.created_at.isoformat(), "status": "PENDING_GOVERNANCE_REVIEW"} for f in flags]

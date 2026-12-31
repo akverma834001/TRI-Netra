@@ -23,3 +23,8 @@ def test_strict_auth_guards():
     assert client.post("/auth/switch-role?role=ophthalmologist", headers=headers).status_code == 403
     assert client.post("/reviews/SCR-DEMO-01", json={"decision": "CONFIRM"}, headers=headers).status_code == 403
     assert client.get("/storage/original/not-real.jpg").status_code == 401
+
+    assert client.get("/research/status").status_code == 401
+    assert client.get("/research/status", headers=headers).status_code == 200
+    assert client.get("/health").json()["auth_required"] is True
+    assert client.post("/research/observations", headers=headers, json={"event_id":"00000000-0000-0000-0000-000000000000","screening_id":"SCR-DEMO-01","eye":"OD","reason":"QUALITY"}).status_code == 403

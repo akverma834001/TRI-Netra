@@ -1,3 +1,4 @@
+import { RetinalImage } from './RetinalImage';
 import React, { useState } from 'react';
 import { EyeImage } from '../types';
 import { api } from '../services/api';
@@ -116,19 +117,19 @@ export const LayerViewer: React.FC<Props> = ({ image, eyeLabel }) => {
             <div style={{ position: 'absolute', top: '10px', left: '10px', zIndex: 10, background: 'rgba(0,0,0,0.6)', padding: '2px 8px', borderRadius: '4px', fontSize: '11px' }}>
               Raw Captured Image
             </div>
-            <img src={rawUrl} alt="Raw Retinal Image" className="canvas-img" style={{ transform: `scale(${zoom})`, filter: `brightness(${brightness}%) contrast(${contrast}%)` }} />
+            <RetinalImage src={rawUrl} alt="Raw Retinal Image" className="canvas-img" style={{ transform: `scale(${zoom})`, filter: `brightness(${brightness}%) contrast(${contrast}%)` }} />
           </div>
           <div className="canvas-wrapper">
             <div style={{ position: 'absolute', top: '10px', left: '10px', zIndex: 10, background: 'rgba(0,0,0,0.6)', padding: '2px 8px', borderRadius: '4px', fontSize: '11px' }}>
               Enhanced + Mask-Gated Grad-CAM
             </div>
-            <img src={gradcamUrl} alt="Grad-CAM Attention" className="canvas-img" style={{ transform: `scale(${zoom})`, filter: `brightness(${brightness}%) contrast(${contrast}%)` }} />
+            <RetinalImage src={gradcamUrl} alt="Grad-CAM Attention" className="canvas-img" style={{ transform: `scale(${zoom})`, filter: `brightness(${brightness}%) contrast(${contrast}%)` }} />
           </div>
         </div>
       ) : (
         <div className="canvas-wrapper" style={{ minHeight: '460px' }}>
           {/* Base Layer */}
-          <img
+          <RetinalImage
             src={displayedTab === 'raw' ? rawUrl : enhancedUrl}
             alt="Retinal Fundus Workspace"
             className="canvas-img"
@@ -140,7 +141,7 @@ export const LayerViewer: React.FC<Props> = ({ image, eyeLabel }) => {
 
           {/* Overlays according to tab */}
           {displayedTab === 'vessels' && (
-            <img
+            <RetinalImage
               src={vesselUrl}
               alt="Vessels Layer"
               className="canvas-layer"
@@ -153,7 +154,7 @@ export const LayerViewer: React.FC<Props> = ({ image, eyeLabel }) => {
           )}
 
           {displayedTab === 'lesions' && (
-            <img
+            <RetinalImage
               src={lesionUrl}
               alt="Lesions Layer"
               className="canvas-layer"
@@ -166,7 +167,7 @@ export const LayerViewer: React.FC<Props> = ({ image, eyeLabel }) => {
           )}
 
           {displayedTab === 'gradcam' && (
-            <img
+            <RetinalImage
               src={gradcamUrl}
               alt="Grad-CAM Layer"
               className="canvas-layer"

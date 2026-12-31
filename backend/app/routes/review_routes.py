@@ -1,4 +1,5 @@
 import uuid
+import json
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -74,7 +75,7 @@ def submit_clinical_review(
         action="CLINICIAN_REVIEW",
         target_type="screening",
         target_id=screening_id,
-        metadata_json=f'{{"decision": "{req.decision}", "override_grade": "{req.override_grade}", "reason": "{req.override_reason}"}}'
+        metadata_json=json.dumps({"decision": req.decision, "override_grade": req.override_grade, "reason": req.override_reason})
     )
     db.add(audit)
     db.commit()

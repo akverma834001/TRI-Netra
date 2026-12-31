@@ -241,6 +241,16 @@ class ModelRegistryEntry(Base):
     validation_metrics = Column(Text, default="{}")
     active = Column(Boolean, default=True)
 
+class ResearchObservation(Base):
+    """De-identified, enumerated synthetic-case review receipt. No free text."""
+    __tablename__ = "research_observations"
+    event_id = Column(String(36), primary_key=True)
+    screening_id = Column(String(32), nullable=False, index=True)
+    eye = Column(String(2), nullable=False)
+    reason = Column(String(32), nullable=False)
+    received_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     # Safe SQLite column migration for existing databases

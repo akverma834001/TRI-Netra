@@ -1,3 +1,4 @@
+import { RetinalImage } from './RetinalImage';
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { FrameForensicPoint } from '../types';
@@ -322,7 +323,7 @@ export const FrameForensicsModal: React.FC<Props> = ({
                   <h4 style={{ margin: '0 0 8px 0', fontSize: '13px', color: 'var(--text-secondary)' }}>
                     Original Raw Frame (Untouched)
                   </h4>
-                  <img
+                  <RetinalImage
                     src={api.getImageUrl(originalImgUrl)}
                     alt="Original Fundus"
                     style={{ width: '100%', height: '320px', objectFit: 'contain', borderRadius: '4px', background: '#000' }}
@@ -336,7 +337,7 @@ export const FrameForensicsModal: React.FC<Props> = ({
                   <h4 style={{ margin: '0 0 8px 0', fontSize: '13px', color: 'var(--brand-cyan)' }}>
                     Multi-Frame Enhanced Image (CLAHE + Median)
                   </h4>
-                  <img
+                  <RetinalImage
                     src={api.getImageUrl(processedImgUrl || originalImgUrl)}
                     alt="Enhanced Fundus"
                     style={{ width: '100%', height: '320px', objectFit: 'contain', borderRadius: '4px', background: '#000' }}

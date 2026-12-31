@@ -40,7 +40,8 @@ from .routes import (
     validation_routes,
     device_routes,
     audit_routes,
-    realtime_routes
+    realtime_routes,
+    research_routes
 )
 
 app = FastAPI(
@@ -69,7 +70,9 @@ if settings.AUTH_REQUIRED:
             account = db.query(User).filter(User.username == payload["sub"]).first()
             if account is None:
                 return JSONResponse(status_code=401, content={"detail": "Unknown research account"})
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
 
 # CORS Middleware - allows frontend from Vercel, Render, or localhost
@@ -79,7 +82,7 @@ allowed_origins = [orig.strip() for orig in cors_origins_env.split(",") if orig.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins if allowed_origins else ["*"],
-    allow_credentials=True,
+    allow_credentials="*" not in allowed_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -105,6 +108,7 @@ app.include_router(validation_routes.router)
 app.include_router(device_routes.router)
 app.include_router(audit_routes.router)
 app.include_router(realtime_routes.router)
+app.include_router(research_routes.router)
 
 @app.on_event("startup")
 def on_startup():
@@ -138,6 +142,7 @@ def health_check():
     return {
         "status": "healthy",
         "public_demo": PUBLIC_DEMO,
+        "auth_required": settings.AUTH_REQUIRED,
         "data_scope": "synthetic demonstration only" if PUBLIC_DEMO else "local prototype",
         "project": settings.PROJECT_NAME,
         "version": settings.VERSION,
@@ -164,7 +169,9 @@ if FRONTEND_DIST.exists():
         # Don't intercept API or docs routes
         if full_path.startswith(("docs", "redoc", "openapi.json")):
             return {"detail": "Not Found"}
-        target_file = FRONTEND_DIST / full_path
+        target_file = (FRONTEND_DIST / full_path).resolve()
+        if not target_file.is_relative_to(FRONTEND_DIST):
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
         if full_path and target_file.exists() and target_file.is_file():
             return FileResponse(target_file)
         index_file = FRONTEND_DIST / "index.html"
