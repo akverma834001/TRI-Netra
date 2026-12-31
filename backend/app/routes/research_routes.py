@@ -25,6 +25,8 @@ def research_status(db: Session = Depends(get_db)):
     smoke = json.loads(path.read_text()) if path.is_file() else None
     benchmark_path = path.with_name("research_benchmark_card.json")
     benchmark = json.loads(benchmark_path.read_text()) if benchmark_path.is_file() else None
+    upgrade_path = path.with_name("research_accuracy_card.json")
+    upgrade = json.loads(upgrade_path.read_text()) if upgrade_path.is_file() else None
     return {
         "version": settings.VERSION,
         "public_demo": PUBLIC_DEMO,
@@ -35,6 +37,7 @@ def research_status(db: Session = Depends(get_db)):
                            "tasks": ["dr_grade", "glaucoma", "amd", "hypertensive_retinopathy"],
                            "smoke_test": smoke},
         "real_benchmark": benchmark,
+        "accuracy_upgrade": upgrade,
         "operations": operational_snapshot(),
         "received_synthetic_observations": db.query(ResearchObservation).count(),
         "storage_note": "Persistence depends on the configured data directory and host disk."

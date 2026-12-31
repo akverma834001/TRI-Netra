@@ -10,7 +10,8 @@ type EyeRecord = {eye: Eye; image_id: string; quality: string; quality_score: nu
 type Report = {screening_id: string; scope: string; created_at: string; clinical_validation: string; report_note: string; eyes: EyeRecord[]; reviews: {decision: string; override_grade: string | null; reviewed_at: string}[]; referrals: {status: string; priority: string; scheduled_date: string | null}[]; timeline: {screening_id: string; created_at: string; eyes: EyeRecord[]}[]};
 type Smoke = {scope: string; split_counts: Record<string, number>; architecture_parameters: number; epochs: number; test_metrics: Record<string, {count: number; accuracy: number; macro_recall: number; ovr_auroc: number; ece_10_bins: number}>};
 type Benchmark = {dataset: string; dataset_url: string; dataset_license: string; deployment: string; selected_models: string[]; split_counts: {train:number;validation:number;test:number}; test_metrics: {accuracy:number; macro_f1:number; quadratic_weighted_kappa:number; ovr_auroc:number; balanced_accuracy:number; per_class_recall:number[]; confusion_matrix:number[][]; image_level_accuracy_ci95:number[]; referable_grade_2_plus_research:{sensitivity:number;specificity:number;auroc:number}; abstention_experiment:{coverage:number;accuracy_among_assessed:number}}};
-type Status = {real_benchmark?: Benchmark | null; operations?: {sample_count:number;server_errors:number;p95_ms:number|null;clinical_drift:string}; version: string; screening_model: {weight_source: string}; research_model: {smoke_test: Smoke | null}; received_synthetic_observations: number};
+type AccuracyUpgrade = Benchmark & {target_accuracy:number; target_reached:boolean; test_reuse:string; validation_metrics:{accuracy:number;macro_f1:number;quadratic_weighted_kappa:number}; test_metrics:Benchmark['test_metrics'] & {count:number; referable_grade_2_plus_research:Benchmark['test_metrics']['referable_grade_2_plus_research'] & {confusion_matrix:number[][]}}};
+type Status = {accuracy_upgrade?: AccuracyUpgrade | null; real_benchmark?: Benchmark | null; operations?: {sample_count:number;server_errors:number;p95_ms:number|null;clinical_drift:string}; version: string; screening_model: {weight_source: string}; research_model: {smoke_test: Smoke | null}; received_synthetic_observations: number};
 const KEY = 'trinetra.synthetic.observations.v1';
 const CASES = Array.from({length: 10}, (_, i) => 'SCR-DEMO-' + String(i+1).padStart(2, '0'));
 const reasons: Reason[] = ['QUALITY', 'UNCERTAINTY', 'DISAGREEMENT', 'ANNOTATION_REVIEW'];
@@ -111,12 +112,14 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
   const dr = smoke?.test_metrics.dr_grade;
   const benchmark = status?.real_benchmark;
   const bm = benchmark?.test_metrics;
+  const upgrade = status?.accuracy_upgrade;
+  const um = upgrade?.test_metrics;
   const eligible = report?.timeline.filter(v => v.eyes.some(e => e.eye === comparisonEye)) || [];
   const comparison = [leftVisit,rightVisit].map(id => eligible.find(v => v.screening_id === id));
   return <div className="research-lab">
     <div className="research-no-print" style={{marginBottom:20}}>
       <h2 style={{fontSize:28, marginBottom:4}}>{tr('Research & Model Lab', 'अनुसंधान और मॉडल लैब')}</h2>
-      <p>{tr('TRI-Netra 3.0 · Local training, model provenance, longitudinal research and confirmed synthetic sync.', 'TRI-Netra 3.0 · स्थानीय ट्रेनिंग, मॉडल जानकारी, पुराने स्कैन और सिंक।')}</p>
+      <p>{tr('TRI-Netra 3.1 · Local training, model provenance, longitudinal research and confirmed synthetic sync.', 'TRI-Netra 3.1 · स्थानीय ट्रेनिंग, मॉडल जानकारी, पुराने स्कैन और सिंक।')}</p>
       <div className="card" style={{borderLeft:'4px solid var(--brand-amber)', marginBottom:16}}><strong>{tr('Research prototype only — clinical validation not performed.', 'केवल शोध प्रोटोटाइप — क्लिनिकल सत्यापन नहीं हुआ।')}</strong><p>{tr('No new disease detector is active in screening. The small research model is separate from the existing three-eye workflow.', 'स्क्रीनिंग में नया बीमारी मॉडल सक्रिय नहीं है। शोध मॉडल मौजूदा तीन-आई प्रक्रिया से अलग है।')}</p></div>
       <div className="grid-2" style={{marginBottom:16}}>
         <section className="card">
@@ -141,6 +144,24 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
             </div><p>{tr('A procedural fixture test proves the training and export path runs, not that the model recognizes disease.', 'यह टेस्ट ट्रेनिंग और एक्सपोर्ट की जाँच करता है, बीमारी पहचान की नहीं।')}</p></> : <p>{tr('No experiment artifact available.', 'प्रयोग का परिणाम उपलब्ध नहीं है।')}</p>}
         </section>
       </div>
+      {upgrade && um && benchmark && <section className="card" style={{marginBottom:16}}>
+        <h3>{tr('Accuracy improvement experiment', 'सटीकता सुधार प्रयोग')}</h3>
+        <p><strong>{tr('Same 400 official test images · five disease grades', 'वही 400 आधिकारिक टेस्ट इमेज · पाँच रोग ग्रेड')}</strong></p>
+        <div className="grid-2" style={{gap:12}}>
+          <div><small>{tr('V3 baseline', 'V3 बेसलाइन')}</small><h2>{percentage(benchmark.test_metrics.accuracy)}</h2></div>
+          <div><small>{tr('New experimental model', 'नया शोध मॉडल')}</small><h2>{(100*um.accuracy).toFixed(2)}%</h2><small>{((um.accuracy-benchmark.test_metrics.accuracy)*100).toFixed(2)} {tr('percentage-point change', 'प्रतिशत अंक का बदलाव')}</small></div>
+          <div><small>{tr('Research accuracy target', 'शोध सटीकता लक्ष्य')}</small><h2>{percentage(upgrade.target_accuracy)}</h2><span className={upgrade.target_reached?'badge badge-green':'badge badge-amber'}>{upgrade.target_reached?tr('Target reached','लक्ष्य पूरा'):tr('Target not reached','लक्ष्य पूरा नहीं')}</span></div>
+          <div><small>{tr('Validation accuracy', 'वैलिडेशन सटीकता')}</small><h2>{percentage(upgrade.validation_metrics.accuracy)}</h2><small>Macro F1 {um.macro_f1.toFixed(3)} · QWK {um.quadratic_weighted_kappa.toFixed(3)}</small></div>
+        </div>
+        <p>{tr('Selected models:', 'चुने मॉडल:')} {upgrade.selected_models.join(' + ')}</p>
+        <div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'center'}}><thead><tr><th>{tr('True / predicted', 'सही / अनुमानित')}</th>{Array.from({length:5},(_,i)=><th key={i}>{i}</th>)}<th>{tr('Recall', 'रिकॉल')}</th></tr></thead><tbody>{um.confusion_matrix.map((r,i)=><tr key={i}><th>{i}</th>{r.map((v,j)=><td key={j} style={{background:i===j?'var(--brand-purple-light)':undefined,fontWeight:i===j?700:400}}>{v}</td>)}<td>{percentage(um.per_class_recall[i])}</td></tr>)}</tbody></table></div>
+        <p>{tr('Separate binary grade 2+ vs 0–1 accuracy:', 'अलग बाइनरी ग्रेड 2+ बनाम 0–1 सटीकता:')} <strong>{percentage((um.referable_grade_2_plus_research.confusion_matrix[0][0]+um.referable_grade_2_plus_research.confusion_matrix[1][1])/um.count)}</strong> · {tr('not five-grade accuracy.', 'पाँच ग्रेड की सटीकता नहीं।')}</p>
+        <p>{tr('High-confidence subset:', 'उच्च विश्वास वाला सबसेट:')} {percentage(um.abstention_experiment.accuracy_among_assessed)} {tr('accuracy at only', 'सटीकता केवल')} {percentage(um.abstention_experiment.coverage)} {tr('coverage. Not overall accuracy.', 'कवरेज पर। पूरी सटीकता नहीं।')}</p>
+        <p><strong>{tr('Mild and proliferative grade recall decreased compared with V3.','V3 की तुलना में हल्के और प्रोलिफेरेटिव ग्रेड का रिकॉल कम हुआ।')}</strong></p>
+        <p>{tr('Grade 2+ vs 0–1 research AUROC:', 'ग्रेड 2+ बनाम 0–1 शोध AUROC:')} {um.referable_grade_2_plus_research.auroc.toFixed(3)} · {tr('Sensitivity', 'सेंसिटिविटी')} {percentage(um.referable_grade_2_plus_research.sensitivity)} · {tr('Specificity', 'स्पेसिफिसिटी')} {percentage(um.referable_grade_2_plus_research.specificity)}.</p>
+        <p><strong>{tr('Repeat benchmark only, not an independent clinical evaluation. No checkpoint promoted to screening.', 'यह दोबारा बेंचमार्क है, स्वतंत्र क्लिनिकल मूल्यांकन नहीं। स्क्रीनिंग में चेकपॉइंट सक्रिय नहीं है।')}</strong></p>
+        <a href="https://github.com/akverma834001/TRI-Netra/blob/main/ACCURACY-RESEARCH.md" target="_blank" rel="noreferrer">{tr('Experiment methodology and limitations','प्रयोग की विधि और सीमाएँ')}</a>
+      </section>}
       {benchmark && bm && <section className="card" style={{marginBottom:16}}>
         <h3>{tr('Real retinal-image benchmark', 'वास्तविक रेटिना इमेज बेंचमार्क')}</h3>
         <span className="badge badge-amber">{tr('Research only · not deployed', 'केवल शोध · स्क्रीनिंग में सक्रिय नहीं')}</span>

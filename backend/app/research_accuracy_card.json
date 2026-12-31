@@ -1,0 +1,215 @@
+{
+  "schema_version": 4,
+  "scope": "PUBLIC_BENCHMARK_RESEARCH",
+  "clinical_validation": "NOT_VALIDATED",
+  "deployment": "NOT_PROMOTED_TO_SCREENING",
+  "dataset": "RetinaMNIST+ 128x128 (MedMNIST v3.0; DeepDRiD)",
+  "dataset_url": "https://doi.org/10.5281/zenodo.10519652",
+  "dataset_license": "CC BY 4.0",
+  "dataset_sha256": "6073fd62ae4fa673dec1249d5435b27c1664430c933de870e4d1ab42fd03240c",
+  "split_counts": {
+    "train": 1080,
+    "validation": 120,
+    "test": 400
+  },
+  "created_at": "2026-12-31T11:33:58.200057+00:00",
+  "test_reuse": "V3 reported this same official test previously; V4 selection was validation-only. This is not an independent final cohort.",
+  "patient_disjoint": "NOT_VERIFIABLE_FROM_NPZ",
+  "external_validation": "NOT_PERFORMED",
+  "pretraining_sources": [
+    {
+      "name": "resnet18",
+      "repository": "https://huggingface.co/ClementP/FundusDRGrading-resnet18",
+      "sha256": "914fceeef5e741d4d6ccb81535239412989a302d63e75c83850570e63ef50ee2",
+      "license": "MIT as listed by publisher",
+      "reported_training_datasets": [
+        "APTOS",
+        "EyePACS",
+        "DDR",
+        "IDRiD"
+      ],
+      "dataset_overlap": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "name": "efficientnet_b0",
+      "repository": "https://huggingface.co/ClementP/FundusDRGrading-efficientnet_b0",
+      "sha256": "0d9a18b0cb6c90d1f30bf2e66153b368bd7ff0bcb45b6690e8d5ce14fa19f69b",
+      "license": "MIT as listed by publisher",
+      "reported_training_datasets": [
+        "APTOS",
+        "EyePACS",
+        "DDR",
+        "IDRiD"
+      ],
+      "dataset_overlap": "NOT_INDEPENDENTLY_VERIFIED"
+    }
+  ],
+  "selected_models": [
+    "retina_efficientnet_b0_linear",
+    "retina_resnet18_ordinal_finetune"
+  ],
+  "ensemble_weights": [
+    0.5,
+    0.5
+  ],
+  "validation_metrics": {
+    "accuracy": 0.7,
+    "macro_f1": 0.5856248634527512,
+    "quadratic_weighted_kappa": 0.7160493827160495
+  },
+  "validation_candidates": [
+    {
+      "name": "v3_frozen_imagenet",
+      "accuracy": 0.675,
+      "macro_f1": 0.5682094876154282,
+      "quadratic_weighted_kappa": 0.7326636422553467,
+      "details": {
+        "kind": "existing model"
+      }
+    },
+    {
+      "name": "retina_resnet18_linear",
+      "accuracy": 0.6833333333333333,
+      "macro_f1": 0.4924559270516718,
+      "quadratic_weighted_kappa": 0.7515212981744421,
+      "details": {
+        "input_size": 128,
+        "C": 0.001,
+        "class_weight": null,
+        "temperature": 0.7071067811865474
+      }
+    },
+    {
+      "name": "retina_efficientnet_b0_linear",
+      "accuracy": 0.6833333333333333,
+      "macro_f1": 0.5672759029380575,
+      "quadratic_weighted_kappa": 0.7278029812054438,
+      "details": {
+        "input_size": 224,
+        "C": 0.001,
+        "class_weight": null,
+        "temperature": 0.917004043204671
+      }
+    },
+    {
+      "name": "retina_resnet18_ordinal_finetune",
+      "accuracy": 0.6,
+      "macro_f1": 0.4675469293516336,
+      "quadratic_weighted_kappa": 0.5687645687645688,
+      "details": {
+        "epoch": 7,
+        "epochs_run": 10,
+        "temperature": 1.2968395546510094,
+        "loss": "class-weighted CE + cumulative ordinal BCE",
+        "trainable_stages": [
+          "layer3",
+          "layer4",
+          "fc"
+        ]
+      }
+    }
+  ],
+  "validation_selection_metric": "validation accuracy, then macro-F1 and QWK; fixed mixtures",
+  "test_metrics": {
+    "count": 400,
+    "class_counts": [
+      174,
+      46,
+      92,
+      68,
+      20
+    ],
+    "accuracy": 0.6625,
+    "macro_recall": 0.46899756004350773,
+    "ovr_auroc": 0.8745716583032983,
+    "per_class_recall": [
+      0.9195402298850575,
+      0.043478260869565216,
+      0.5760869565217391,
+      0.7058823529411765,
+      0.1
+    ],
+    "per_class_auroc": [
+      0.9167938154816397,
+      0.7995578481945468,
+      0.858201581027668,
+      0.9346208362863218,
+      0.8636842105263158
+    ],
+    "confusion_matrix": [
+      [
+        160,
+        6,
+        6,
+        2,
+        0
+      ],
+      [
+        38,
+        2,
+        6,
+        0,
+        0
+      ],
+      [
+        21,
+        5,
+        53,
+        13,
+        0
+      ],
+      [
+        6,
+        0,
+        14,
+        48,
+        0
+      ],
+      [
+        3,
+        0,
+        3,
+        12,
+        2
+      ]
+    ],
+    "ece_10_bins": 0.07989375174045564,
+    "brier": 0.45882491013608606,
+    "nll": 0.8822406530380249,
+    "macro_f1": 0.4652317532225415,
+    "quadratic_weighted_kappa": 0.7508020592404685,
+    "balanced_accuracy": 0.46899756004350773,
+    "image_level_accuracy_ci95": [
+      0.615,
+      0.7075
+    ],
+    "referable_grade_2_plus_research": {
+      "threshold": 0.5,
+      "sensitivity": 0.7944444444444444,
+      "specificity": 0.9545454545454546,
+      "auroc": 0.9496212121212121,
+      "confusion_matrix": [
+        [
+          210,
+          10
+        ],
+        [
+          37,
+          143
+        ]
+      ]
+    },
+    "abstention_experiment": {
+      "threshold": 0.7,
+      "coverage": 0.2775,
+      "accuracy_among_assessed": 0.9459459459459459,
+      "correct_fraction_all": 0.2625
+    }
+  },
+  "artifact_sha256": "aee3c2b3baab85e07e41ff0d1fc1d1d2605e33d81ea5829ca31a65367b7d666f",
+  "artifact_bytes": 61898143,
+  "export_parity_verified": true,
+  "target_accuracy": 0.9,
+  "target_reached": false,
+  "warning": "Five-grade retinal severity benchmark only. No clinical validation, no patient-level independence proof, no deployment; do not tune further on this test."
+}
