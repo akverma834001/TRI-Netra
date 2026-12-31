@@ -59,7 +59,7 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
         const pending = readQueue().filter(x => x.event_id !== item.event_id);
         saveQueue(pending); setQueue(pending); count++;
       }
-      if (count) { setMessage(tr(`${count} observations acknowledged by backend.`, `${count} रिकॉर्ड सर्वर ने प्राप्त किए।`)); void loadStatus(); }
+      if (count) { setMessage(tr(`${count} ${count===1 ? "observation" : "observations"} acknowledged by backend.`, `${count} रिकॉर्ड सर्वर ने प्राप्त किए।`)); void loadStatus(); }
     } catch {
       setMessage(tr('No confirmed receipt for remaining observations. They stay queued on this device.', 'बाकी रिकॉर्ड के लिए सर्वर की पुष्टि नहीं मिली। वे इस डिवाइस पर सुरक्षित हैं।'));
     } finally { running.current = false; setBusy(false); }
@@ -165,7 +165,7 @@ export function ResearchLab({lang, screeningId, publicDemo}: {lang: Language; sc
         <h3>{tr('Screening report & timeline', 'स्क्रीनिंग रिपोर्ट और टाइमलाइन')}</h3>
         <button className="btn btn-secondary btn-sm" onClick={()=>{setReportId(screeningId);}}>{tr('Selected screening', 'चुनी हुई स्क्रीनिंग')}</button>
         {publicDemo && <select aria-label="Report case" className="form-select" style={{width:'auto'}} value={reportId} onChange={e=>setReportId(e.target.value)}>{CASES.map(c=><option key={c}>{c}</option>)}</select>}
-        <button className="btn btn-secondary btn-sm" onClick={()=>setReportAttempt(n=>n+1)}>{tr("Refresh", "रिफ्रेश")}</button>
+        <button className="btn btn-secondary btn-sm" onClick={()=>{setReportAttempt(n=>n+1);void loadStatus();}}>{tr("Refresh", "रिफ्रेश")}</button>
         <button className="btn btn-secondary btn-sm" disabled={!report} onClick={exportReport}>{tr('Export JSON', 'JSON एक्सपोर्ट')}</button>
         <button className="btn btn-secondary btn-sm" disabled={!report} onClick={()=>window.print()}>{tr('Print / Save PDF', 'प्रिंट / PDF सहेजें')}</button>
       </div>

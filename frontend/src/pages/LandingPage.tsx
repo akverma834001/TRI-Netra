@@ -53,7 +53,7 @@ export const LandingPage: React.FC<Props> = ({ onStartScreening, onSelectDemoCas
           {t.brand_name} <span style={{ color: 'var(--brand-cyan)' }}>({t.brand_hindi})</span>
         </h1>
         <p style={{ fontSize: '18px', color: 'var(--text-secondary)', lineHeight: '1.6', maxWidth: '720px', margin: '0 auto 32px auto' }}>
-          {t.subtitle}. Distributed clinical intelligence connecting primary health centers with district tele-retina networks.
+          {t.subtitle}. A research prototype exploring connectivity between primary health centers and district tele-retina networks.
         </p>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', flexWrap: 'wrap' }}>
@@ -111,12 +111,12 @@ export const LandingPage: React.FC<Props> = ({ onStartScreening, onSelectDemoCas
       <div id="demo-section" className="card" style={{ marginBottom: '40px' }}>
         <div className="card-header">
           <div>
-            <h3 style={{ fontSize: '20px', margin: 0 }}>10 Pre-Staged Ground-Truth Clinical Cases</h3>
+            <h3 style={{ fontSize: '20px', margin: 0 }}>10 Generated Retinal Research Cases</h3>
             <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              Select any benchmark scenario to immediately inspect genuine optical quality, neural inference, and explainability layers.
+              Select a synthetic scenario to inspect prototype optical-quality metrics, neural inference and explainability layers. Labels are illustrative references, not clinical ground truth.
             </div>
           </div>
-          <span className="badge badge-cyan">Full Spectrum Benchmark</span>
+          <span className="badge badge-cyan">Synthetic Scenarios</span>
         </div>
 
         <div className="grid-2">
