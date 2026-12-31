@@ -17,6 +17,7 @@ export const DashboardPage: React.FC<Props> = ({
   setActiveTab,
   lang
 }) => {
+  const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true';
   const [screenings, setScreenings] = useState<any[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,13 +79,13 @@ export const DashboardPage: React.FC<Props> = ({
           </div>
           <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--text-primary)' }}>{loading ? '…' : screeningsAvailable ? totalPatients : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--brand-emerald)', marginTop: '4px', fontWeight: 600 }}>
-            Active Daily Cohort
+            {publicDemo ? 'Synthetic demonstration cohort' : 'Active Daily Cohort'}
           </div>
         </div>
 
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-muted)', marginBottom: '8px' }}>
-            <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>AI Verified</span>
+            <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>{publicDemo ? 'Demo AI Analyzed' : 'AI Verified'}</span>
             <CheckCircle size={18} color="var(--brand-emerald)" />
           </div>
           <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-emerald)' }}>{loading ? '…' : screeningsAvailable ? completed : '—'}</div>

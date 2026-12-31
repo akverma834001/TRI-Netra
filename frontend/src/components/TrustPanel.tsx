@@ -126,7 +126,7 @@ export const TrustPanel: React.FC<Props> = ({ aiResult, biomarkers, eyeLabel }) 
           <div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Calibrated Conf.</div>
             <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--brand-cyan)', marginTop: '2px' }}>
-              {(aiResult.calibrated_confidence * 100).toFixed(1)}%
+              {Number.isFinite(aiResult.calibrated_confidence) ? `${(aiResult.calibrated_confidence * 100).toFixed(1)}%` : "Unavailable"}
             </div>
             <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Softmax T=1.15</div>
           </div>
@@ -139,7 +139,7 @@ export const TrustPanel: React.FC<Props> = ({ aiResult, biomarkers, eyeLabel }) 
               color: aiResult.epistemic_uncertainty > 0.40 ? 'var(--brand-rose)' : 'var(--brand-emerald)',
               marginTop: '2px'
             }}>
-              {aiResult.epistemic_uncertainty.toFixed(3)}
+              {Number.isFinite(aiResult.epistemic_uncertainty) ? aiResult.epistemic_uncertainty.toFixed(3) : "Unavailable"}
             </div>
             <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>MC Dropout (T=10)</div>
           </div>
@@ -152,7 +152,7 @@ export const TrustPanel: React.FC<Props> = ({ aiResult, biomarkers, eyeLabel }) 
               color: aiResult.is_ood ? 'var(--brand-rose)' : 'var(--text-primary)',
               marginTop: '2px'
             }}>
-              {aiResult.ood_score.toFixed(2)}
+              {Number.isFinite(aiResult.ood_score) ? aiResult.ood_score.toFixed(2) : "Unavailable"}
             </div>
             <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Cutoff: 4.20</div>
           </div>

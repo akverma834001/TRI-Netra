@@ -110,6 +110,8 @@ def get_screening(
                 "predicted_label": img.ai_result.predicted_label,
                 "probabilities": json.loads(img.ai_result.probabilities_json),
                 "confidence": img.ai_result.confidence,
+                "calibrated_confidence": img.ai_result.calibrated_confidence,
+                "calibration_status": img.ai_result.calibration_status,
                 "epistemic_uncertainty": img.ai_result.epistemic_uncertainty,
                 "ood_score": img.ai_result.ood_score,
                 "is_ood": img.ai_result.is_ood,
