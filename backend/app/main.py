@@ -11,16 +11,17 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .config import settings, STORAGE_DIR
 from .public_demo import PUBLIC_DEMO, PublicDemoMiddleware
-from .database import init_db, SessionLocal, Patient
-from .auth import seed_users
+from .database import init_db, SessionLocal, Patient, User
+from .auth import seed_users, decode_access_token
 from .demo_cases import seed_demo_cases
+from .ai.models import model_provenance
 
 # Import Routers
 from .routes import (
@@ -53,6 +54,24 @@ app = FastAPI(
 if PUBLIC_DEMO:
     app.add_middleware(PublicDemoMiddleware)
 
+if settings.AUTH_REQUIRED:
+    @app.middleware("http")
+    async def require_research_token(request: Request, call_next):
+        path = request.url.path
+        if request.method == "OPTIONS" or path in {"/health", "/auth/login", "/docs", "/redoc", "/openapi.json", "/"} or path.startswith("/assets/"):
+            return await call_next(request)
+        header = request.headers.get("authorization", "")
+        token = header[7:] if header.lower().startswith("bearer ") else ""
+        payload = decode_access_token(token) if token else None
+        if not payload or not payload.get("sub"):
+            return JSONResponse(status_code=401, content={"detail": "A research API token is required"})
+        with SessionLocal() as db:
+            account = db.query(User).filter(User.username == payload["sub"]).first()
+            if account is None:
+                return JSONResponse(status_code=401, content={"detail": "Unknown research account"})
+        return await call_next(request)
+
+
 # CORS Middleware - allows frontend from Vercel, Render, or localhost
 cors_origins_env = os.environ.get("CORS_ORIGINS", "*")
 allowed_origins = [orig.strip() for orig in cors_origins_env.split(",") if orig.strip()]
@@ -66,7 +85,8 @@ app.add_middleware(
 )
 
 # Mount Static Storage Directory for retinal image and mask serving
-app.mount("/storage", StaticFiles(directory=str(STORAGE_DIR)), name="storage")
+for media_kind in ("original", "processed", "masks", "heatmaps", "reports"):
+    app.mount(f"/storage/{media_kind}", StaticFiles(directory=str(STORAGE_DIR / media_kind)), name=f"storage-{media_kind}")
 
 # Include Modular Routers
 app.include_router(auth_routes.router)
@@ -121,6 +141,8 @@ def health_check():
         "data_scope": "synthetic demonstration only" if PUBLIC_DEMO else "local prototype",
         "project": settings.PROJECT_NAME,
         "version": settings.VERSION,
+        "model": model_provenance(),
+        "persistent_data_configured": bool(os.environ.get("TRINETRA_DATA_DIR")),
         "disclaimer": settings.DISCLAIMER,
         "engine_architecture": "SEE (Optical Gatekeeper) • UNDERSTAND (Anatomy & Neuro-Symbolic AI) • ACT (Review & Telemedicine)"
     }

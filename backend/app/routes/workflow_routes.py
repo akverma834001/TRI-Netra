@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from ..database import get_db, ScreeningSession, EyeImage, Patient, ClinicalReview, Referral, AuditLog, User, SyncQueueItem
 from ..auth import get_current_user
+from ..capture_state import invalidate_capture_analysis, ensure_recapture_allowed
 from ..utils import sanitize_for_json
 
 router = APIRouter(prefix="/screenings", tags=["Workflow State Machine"])
@@ -269,7 +270,9 @@ def mark_eye_unable_to_assess(
         EyeImage.eye == eye
     ).first()
     
+    ensure_recapture_allowed(screening)
     if existing:
+        invalidate_capture_analysis(screening, existing)
         existing.quality_status = "UNABLE_TO_ASSESS"
         existing.quality_score = 0.0
         existing.guidance_message = f"Unable to assess: {reason}"

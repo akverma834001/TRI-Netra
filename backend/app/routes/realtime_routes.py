@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db, ScreeningSession, EyeImage, AIResult, BiomarkerRecord, RealTimeScanSession, AuditLog, User
 from ..auth import get_current_user
 from ..config import ORIGINAL_IMG_DIR, PROCESSED_IMG_DIR
+from ..capture_state import invalidate_capture_analysis, ensure_recapture_allowed
 from ..ai.realtime_capture import (
     detect_pupil_and_eye,
     classify_retinal_view,
@@ -136,6 +137,10 @@ async def auto_capture_frame(
     if not screening:
         raise HTTPException(status_code=404, detail="Screening session not found")
         
+    eye = eye.upper()
+    if eye not in {"OD", "OS"}:
+        raise HTTPException(status_code=400, detail="Eye must be OD or OS")
+    ensure_recapture_allowed(screening)
     contents = await file.read()
     nparr = np.frombuffer(contents, np.uint8)
     frame_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
@@ -182,6 +187,7 @@ async def auto_capture_frame(
     
     if existing_img:
         eye_image = existing_img
+        invalidate_capture_analysis(screening, eye_image)
         eye_image.original_path = f"/storage/original/{original_filename}"
         eye_image.quality_score = quality_res["quality_score"]
         eye_image.quality_status = quality_res["quality_status"]

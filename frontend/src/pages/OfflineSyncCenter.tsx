@@ -91,7 +91,7 @@ export const OfflineSyncCenter: React.FC<Props> = ({ lang }) => {
             Offline-First Architecture & Network Simulation Center
           </h2>
           <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Simulate realistic rural edge conditions: 4G/Fiber, 2G/3G limited bandwidth, and complete blackout buffering.
+            Local queue simulation only: 4G/Fiber, limited bandwidth, and blackout scenarios. No real device-to-server transfer is performed.
           </div>
         </div>
 

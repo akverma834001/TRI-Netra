@@ -66,15 +66,21 @@ export const App: React.FC = () => {
     };
     init();
 
-    const interval = setInterval(async () => {
+    // Wait for each request to finish before scheduling the next poll.
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
       try {
         const sync = await api.getSyncStatus();
-        setSyncStatus(sync);
+        if (!stopped) setSyncStatus(sync);
       } catch {
-        setSyncStatus(null); // Never present stale status as current.
+        if (!stopped) setSyncStatus(null);
+      } finally {
+        if (!stopped) timer = setTimeout(poll, 10000);
       }
-    }, 10000);
-    return () => clearInterval(interval);
+    };
+    timer = setTimeout(poll, 10000);
+    return () => { stopped = true; clearTimeout(timer); };
   }, []);
 
   const handleSwitchRole = async (role: string) => {
@@ -113,7 +119,7 @@ export const App: React.FC = () => {
   return (
     <div className="app-container">
       {/* Top Clinical Safety Position Banner */}
-      <DisclaimerBanner text={PUBLIC_DEMO ? 'Research / Demonstration Prototype — Synthetic cases only; untrained prototype model. No real patient data or diagnostic use. All metrics and referrals are illustrative.' : undefined} />
+      <DisclaimerBanner text={PUBLIC_DEMO ? 'Research / Demonstration Prototype — Synthetic cases only; untrained prototype model. No real patient data or diagnostic use. Evaluation metrics describe generated cases only; referrals are illustrative.' : undefined} />
 
       {/* Main Navbar */}
       <Navbar

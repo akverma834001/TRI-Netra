@@ -126,14 +126,17 @@ def test_validation_and_models():
     val_resp = client.get("/validation/metrics")
     assert val_resp.status_code == 200
     val_data = val_resp.json()
-    assert val_data["classification_metrics"]["referable_dr_sensitivity"] >= 0.90
-    assert val_data["calibration_metrics"]["ece"] < 0.05
+    assert val_data["clinical_validation_status"] == "NOT_VALIDATED"
+    assert val_data["reference_count"] == 10
+    assert val_data["observed_count"] + val_data["missing_count"] == 10
+    assert sum(sum(row["preds"]) for row in val_data["confusion_matrix"]) == val_data["observed_count"]
     assert len(val_data["confusion_matrix"]) == 5
     
     err_resp = client.get("/validation/error-analysis")
     assert err_resp.status_code == 200
-    assert len(err_resp.json()) >= 4
+    assert len(err_resp.json()) == len(val_data["errors"])
     
     models_resp = client.get("/training/models")
     assert models_resp.status_code == 200
-    assert len(models_resp.json()) > 0
+    assert models_resp.json()[0]["clinical_validation"] == "NOT_VALIDATED"
+    assert models_resp.json()[0]["metrics"] is None

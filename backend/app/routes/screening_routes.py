@@ -4,12 +4,14 @@ import cv2
 import numpy as np
 from pathlib import Path
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
-from ..database import get_db, ScreeningSession, EyeImage, Patient, AuditLog, User
+from ..database import get_db, ScreeningSession, EyeImage, Patient, AuditLog, User, AIResult
 from ..schemas import ImageQualityResponse
 from ..auth import get_current_user
 from ..config import ORIGINAL_IMG_DIR
+from ..capture_state import invalidate_capture_analysis, ensure_recapture_allowed
 from ..ai.quality import evaluate_image_quality
 from ..ai.pipeline import execute_complete_ai_pipeline
 
@@ -18,7 +20,7 @@ router = APIRouter(prefix="/screenings", tags=["Screening & Capture Engine"])
 @router.get("")
 def list_screenings(
     status: Optional[str] = None,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -87,6 +89,24 @@ def create_screening(
         "status": screening.status,
         "created_at": screening.created_at
     }
+
+@router.get("/summary")
+def screening_summary(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    query = db.query(ScreeningSession)
+    analyzed = (db.query(EyeImage.screening_id)
+                .join(AIResult, AIResult.eye_image_id == EyeImage.id)
+                .filter(EyeImage.eye.in_(("OD", "OS")))
+                .group_by(EyeImage.screening_id)
+                .having(func.count(func.distinct(EyeImage.eye)) == 2)
+                .subquery())
+    return {
+        "unique_patients": db.query(func.count(func.distinct(ScreeningSession.patient_id))).scalar() or 0,
+        "bilaterally_analyzed": db.query(func.count()).select_from(analyzed).scalar() or 0,
+        "referred_sessions": query.filter(ScreeningSession.status == "referred").count(),
+        "ungradable_sessions": query.filter(ScreeningSession.status == "ungradable").count(),
+        "total_sessions": query.count(),
+    }
+
 
 @router.get("/{screening_id}")
 def get_screening(
@@ -209,7 +229,11 @@ def get_screening(
 @router.post("/quality-gate", response_model=ImageQualityResponse)
 async def live_quality_gate(file: UploadFile = File(...)):
     """Live Optical Gatekeeper endpoint for instant frame feedback."""
-    contents = await file.read()
+    contents = await file.read(10 * 1024 * 1024 + 1)
+    if len(contents) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image exceeds the 10 MB limit")
+    if not contents:
+        raise HTTPException(status_code=400, detail="Empty image")
     nparr = np.frombuffer(contents, np.uint8)
     img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     if img is None:
@@ -238,7 +262,15 @@ async def upload_eye_image(
     if not screening:
         raise HTTPException(status_code=404, detail="Screening not found")
         
-    contents = await file.read()
+    eye = eye.upper()
+    if eye not in {"OD", "OS"}:
+        raise HTTPException(status_code=400, detail="Eye must be OD or OS")
+    ensure_recapture_allowed(screening)
+    contents = await file.read(10 * 1024 * 1024 + 1)
+    if len(contents) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image exceeds the 10 MB limit")
+    if not contents:
+        raise HTTPException(status_code=400, detail="Empty image")
     nparr = np.frombuffer(contents, np.uint8)
     img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     if img_bgr is None:
@@ -247,7 +279,8 @@ async def upload_eye_image(
     image_id = f"IMG-2026-{uuid.uuid4().hex[:6].upper()}"
     original_filename = f"{image_id}_{eye}.jpg"
     original_target = ORIGINAL_IMG_DIR / original_filename
-    cv2.imwrite(str(original_target), img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+    if not cv2.imwrite(str(original_target), img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 95]):
+        raise HTTPException(status_code=500, detail="Unable to save the captured image")
     
     # Run Eye 1 Optical Gatekeeper
     quality_res = evaluate_image_quality(img_bgr)
@@ -260,6 +293,7 @@ async def upload_eye_image(
     
     if existing_img:
         eye_image = existing_img
+        invalidate_capture_analysis(screening, eye_image)
         eye_image.original_path = f"/storage/original/{original_filename}"
         eye_image.quality_score = quality_res["quality_score"]
         eye_image.quality_status = quality_res["quality_status"]
@@ -289,7 +323,7 @@ async def upload_eye_image(
         role=current_user.role,
         action="IMAGE_CAPTURED",
         target_type="eye_image",
-        target_id=image_id,
+        target_id=eye_image.id,
         metadata_json=f'{{"eye": "{eye}", "quality_status": "{quality_res["quality_status"]}", "score": {quality_res["quality_score"]}}}'
     )
     db.add(audit)

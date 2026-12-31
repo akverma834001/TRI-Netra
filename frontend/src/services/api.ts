@@ -12,6 +12,22 @@ const API_BASE = (
   ((import.meta as any).env?.DEV ? "http://localhost:8000" : "")
 ).replace(/\/+$/, "");
 
+// Bound network waits; never silently retry a write that might already have committed.
+async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method || 'GET').toUpperCase();
+  const timeoutMs = method === 'GET' ? 45000 : 180000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('Backend response timed out. Refresh before retrying a write.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let authToken: string | null = localStorage.getItem('trinetra_token');
 
 export const setAuthToken = (token: string | null) => {
@@ -65,13 +81,13 @@ function validateSyncStatus(data: any): SyncStatus {
 export const api = {
   // Health
   getHealth: async () => {
-    const res = await fetch(`${API_BASE}/health`);
+    const res = await apiFetch(`${API_BASE}/health`);
     return readJson(res);
   },
 
   // Auth
   login: async (username: string, password: string) => {
-    const res = await fetch(`${API_BASE}/auth/login`, {
+    const res = await apiFetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password })
@@ -83,7 +99,7 @@ export const api = {
   },
 
   switchRole: async (role: string) => {
-    const res = await fetch(`${API_BASE}/auth/switch-role?role=${role}`, {
+    const res = await apiFetch(`${API_BASE}/auth/switch-role?role=${role}`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -93,10 +109,10 @@ export const api = {
   },
 
   getMe: async (): Promise<User> => {
-    let res = await fetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
+    let res = await apiFetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
     if (res.status === 401 && authToken && import.meta.env.VITE_PUBLIC_DEMO === 'true') {
       setAuthToken(null);
-      res = await fetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
+      res = await apiFetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
     }
     return readJson(res);
   },
@@ -104,12 +120,12 @@ export const api = {
   // Patients
   listPatients: async (search?: string): Promise<Patient[]> => {
     const url = search ? `${API_BASE}/patients?search=${encodeURIComponent(search)}` : `${API_BASE}/patients`;
-    const res = await fetch(url, { headers: getHeaders() });
+    const res = await apiFetch(url, { headers: getHeaders() });
     return readArray(res);
   },
 
   createPatient: async (patient: Omit<Patient, 'id'>): Promise<Patient> => {
-    const res = await fetch(`${API_BASE}/patients`, {
+    const res = await apiFetch(`${API_BASE}/patients`, {
       method: 'POST',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(patient)
@@ -125,7 +141,7 @@ export const api = {
   },
 
   lookupPatientByPhone: async (phone: string): Promise<PatientLookupResult> => {
-    const res = await fetch(`${API_BASE}/patients/lookup?phone=${encodeURIComponent(phone)}`, {
+    const res = await apiFetch(`${API_BASE}/patients/lookup?phone=${encodeURIComponent(phone)}`, {
       headers: getHeaders()
     });
     if (!res.ok) {
@@ -136,7 +152,7 @@ export const api = {
   },
 
   getPatientHistory: async (patientId: string): Promise<PatientHistoryResponse> => {
-    const res = await fetch(`${API_BASE}/patients/${encodeURIComponent(patientId)}/history`, {
+    const res = await apiFetch(`${API_BASE}/patients/${encodeURIComponent(patientId)}/history`, {
       headers: getHeaders()
     });
     if (!res.ok) {
@@ -147,7 +163,7 @@ export const api = {
   },
 
   updatePatient: async (patientId: string, data: Partial<Patient>): Promise<Patient> => {
-    const res = await fetch(`${API_BASE}/patients/${encodeURIComponent(patientId)}`, {
+    const res = await apiFetch(`${API_BASE}/patients/${encodeURIComponent(patientId)}`, {
       method: 'PUT',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -160,15 +176,24 @@ export const api = {
   },
 
   getPatient: async (id: string): Promise<Patient> => {
-    const res = await fetch(`${API_BASE}/patients/${id}`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/patients/${id}`, { headers: getHeaders() });
     if (!res.ok) throw new Error('Patient not found');
     return readJson(res);
   },
 
   // Screenings
+  getScreeningSummary: async () => {
+    const res = await apiFetch(`${API_BASE}/screenings/summary`, { headers: getHeaders() });
+    const data = await readJson(res);
+    const keys = ['unique_patients', 'bilaterally_analyzed', 'referred_sessions', 'ungradable_sessions', 'total_sessions'];
+    if (!data || !keys.every(key => Number.isInteger(data[key]) && data[key] >= 0)) {
+      throw new Error('Invalid dashboard summary.');
+    }
+    return data as { unique_patients: number; bilaterally_analyzed: number; referred_sessions: number; ungradable_sessions: number; total_sessions: number };
+  },
   listScreenings: async (status?: string) => {
     const url = status ? `${API_BASE}/screenings?status=${status}` : `${API_BASE}/screenings`;
-    const res = await fetch(url, { headers: getHeaders() });
+    const res = await apiFetch(url, { headers: getHeaders() });
     return readArray(res);
   },
 
@@ -179,7 +204,7 @@ export const api = {
     const formData = new FormData();
     formData.append("patient_id", patientId);
     formData.append("phc_facility", facility);
-    const res = await fetch(`${API_BASE}/screenings`, {
+    const res = await apiFetch(`${API_BASE}/screenings`, {
       method: 'POST',
       headers: getHeaders(),
       body: formData
@@ -193,7 +218,7 @@ export const api = {
 
   // Authoritative Workflow Engine
   getWorkflowState: async (screeningId: string): Promise<WorkflowStateResponse> => {
-    const res = await fetch(`${API_BASE}/screenings/${encodeURIComponent(screeningId)}/workflow-state`, {
+    const res = await apiFetch(`${API_BASE}/screenings/${encodeURIComponent(screeningId)}/workflow-state`, {
       headers: getHeaders()
     });
     if (!res.ok) {
@@ -204,7 +229,7 @@ export const api = {
   },
 
   transitionWorkflow: async (screeningId: string, targetStep: WorkflowStepName, status?: string): Promise<WorkflowStateResponse> => {
-    const res = await fetch(`${API_BASE}/screenings/${encodeURIComponent(screeningId)}/transition`, {
+    const res = await apiFetch(`${API_BASE}/screenings/${encodeURIComponent(screeningId)}/transition`, {
       method: 'POST',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ target_step: targetStep, status })
@@ -217,7 +242,7 @@ export const api = {
   },
 
   markUnableToAssess: async (screeningId: string, reason: string) => {
-    const res = await fetch(`${API_BASE}/screenings/${encodeURIComponent(screeningId)}/mark-unable-to-assess`, {
+    const res = await apiFetch(`${API_BASE}/screenings/${encodeURIComponent(screeningId)}/mark-unable-to-assess`, {
       method: 'POST',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ reason })
@@ -230,7 +255,7 @@ export const api = {
   },
 
   completeDispatch: async (screeningId: string, payload: { phone?: string; delivery_method?: string; dispatch_notes?: string }) => {
-    const res = await fetch(`${API_BASE}/screenings/${encodeURIComponent(screeningId)}/complete-dispatch`, {
+    const res = await apiFetch(`${API_BASE}/screenings/${encodeURIComponent(screeningId)}/complete-dispatch`, {
       method: 'POST',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -244,13 +269,13 @@ export const api = {
 
   // Demonstration Benchmark Controls
   getDemoStatus: async (): Promise<DemoStatus> => {
-    const res = await fetch(`${API_BASE}/demo/status`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/demo/status`, { headers: getHeaders() });
     if (!res.ok) throw new Error('Failed to get demo status');
     return readJson(res);
   },
 
   seedDemoData: async () => {
-    const res = await fetch(`${API_BASE}/demo/seed`, {
+    const res = await apiFetch(`${API_BASE}/demo/seed`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -259,7 +284,7 @@ export const api = {
   },
 
   clearDemoData: async () => {
-    const res = await fetch(`${API_BASE}/demo/clear`, {
+    const res = await apiFetch(`${API_BASE}/demo/clear`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -268,14 +293,14 @@ export const api = {
   },
 
   getScreening: async (id: string): Promise<ScreeningSession> => {
-    const res = await fetch(`${API_BASE}/screenings/${id}`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/screenings/${id}`, { headers: getHeaders() });
     return readJson(res);
   },
 
   liveQualityGate: async (file: File): Promise<EyeQuality> => {
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetch(`${API_BASE}/screenings/quality-gate`, {
+    const res = await apiFetch(`${API_BASE}/screenings/quality-gate`, {
       method: 'POST',
       body: formData
     });
@@ -286,7 +311,7 @@ export const api = {
     const formData = new FormData();
     formData.append("eye", eye);
     formData.append("file", file);
-    const res = await fetch(`${API_BASE}/screenings/${screeningId}/upload-eye`, {
+    const res = await apiFetch(`${API_BASE}/screenings/${screeningId}/upload-eye`, {
       method: 'POST',
       headers: getHeaders(),
       body: formData
@@ -296,7 +321,7 @@ export const api = {
 
   // AI Pipeline
   analyzeImage: async (imageId: string) => {
-    const res = await fetch(`${API_BASE}/ai/analyze-image/${imageId}`, {
+    const res = await apiFetch(`${API_BASE}/ai/analyze-image/${imageId}`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -304,7 +329,7 @@ export const api = {
   },
 
   analyzeScreening: async (screeningId: string) => {
-    const res = await fetch(`${API_BASE}/ai/analyze-screening/${screeningId}`, {
+    const res = await apiFetch(`${API_BASE}/ai/analyze-screening/${screeningId}`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -318,7 +343,7 @@ export const api = {
     override_reason?: string;
     specialist_notes?: string;
   }) => {
-    const res = await fetch(`${API_BASE}/reviews/${screeningId}`, {
+    const res = await apiFetch(`${API_BASE}/reviews/${screeningId}`, {
       method: 'POST',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
@@ -329,19 +354,19 @@ export const api = {
   // Telemedicine
   getTelemedicineQueue: async (priority?: string): Promise<TelemedicineQueueItem[]> => {
     const url = priority ? `${API_BASE}/telemedicine/queue?priority=${priority}` : `${API_BASE}/telemedicine/queue`;
-    const res = await fetch(url, { headers: getHeaders() });
+    const res = await apiFetch(url, { headers: getHeaders() });
     return readArray(res);
   },
 
   // Referrals
   listReferrals: async (priority?: string): Promise<Referral[]> => {
     const url = priority ? `${API_BASE}/referrals?priority=${priority}` : `${API_BASE}/referrals`;
-    const res = await fetch(url, { headers: getHeaders() });
+    const res = await apiFetch(url, { headers: getHeaders() });
     return readArray(res);
   },
 
   generateReferral: async (screeningId: string, data?: any): Promise<Referral> => {
-    const res = await fetch(`${API_BASE}/referrals/generate/${screeningId}`, {
+    const res = await apiFetch(`${API_BASE}/referrals/generate/${screeningId}`, {
       method: 'POST',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(data || {})
@@ -353,7 +378,7 @@ export const api = {
     const url = scheduledDate
       ? `${API_BASE}/referrals/${referralId}/status?status_val=${status}&scheduled_date=${encodeURIComponent(scheduledDate)}`
       : `${API_BASE}/referrals/${referralId}/status?status_val=${status}`;
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       method: 'PATCH',
       headers: getHeaders()
     });
@@ -366,17 +391,17 @@ export const api = {
 
   // Offline Sync & Network Simulation
   getSyncStatus: async (): Promise<SyncStatus> => {
-    const res = await fetch(`${API_BASE}/sync/status`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/sync/status`, { headers: getHeaders() });
     return validateSyncStatus(await readJson(res));
   },
 
   getSyncQueue: async () => {
-    const res = await fetch(`${API_BASE}/sync/queue`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/sync/queue`, { headers: getHeaders() });
     return readArray(res);
   },
 
   triggerSync: async () => {
-    const res = await fetch(`${API_BASE}/sync/trigger`, {
+    const res = await apiFetch(`${API_BASE}/sync/trigger`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -389,7 +414,7 @@ export const api = {
     packet_loss_rate: number;
     latency_ms: number;
   }) => {
-    const res = await fetch(`${API_BASE}/simulation/network`, {
+    const res = await apiFetch(`${API_BASE}/simulation/network`, {
       method: 'POST',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(config)
@@ -405,7 +430,7 @@ export const api = {
     avg_specialist_review_min: number;
     network_bandwidth_kbps: number;
   }): Promise<OperationalSimResults> => {
-    const res = await fetch(`${API_BASE}/simulation/operational`, {
+    const res = await apiFetch(`${API_BASE}/simulation/operational`, {
       method: 'POST',
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(params)
@@ -415,32 +440,32 @@ export const api = {
 
   // Validation & Models
   getValidationMetrics: async () => {
-    const res = await fetch(`${API_BASE}/validation/metrics`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/validation/metrics`, { headers: getHeaders() });
     return readJson(res);
   },
 
   getErrorAnalysis: async () => {
-    const res = await fetch(`${API_BASE}/validation/error-analysis`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/validation/error-analysis`, { headers: getHeaders() });
     return readJson(res);
   },
 
   listModels: async () => {
-    const res = await fetch(`${API_BASE}/training/models`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/training/models`, { headers: getHeaders() });
     return readJson(res);
   },
 
   listDatasets: async () => {
-    const res = await fetch(`${API_BASE}/training/datasets`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/training/datasets`, { headers: getHeaders() });
     return readJson(res);
   },
 
   listExperiments: async () => {
-    const res = await fetch(`${API_BASE}/training/experiments`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/training/experiments`, { headers: getHeaders() });
     return readJson(res);
   },
 
   flagActiveLearning: async (screeningId: string, reason: string) => {
-    const res = await fetch(`${API_BASE}/training/flag-active-learning/${screeningId}?reason=${encodeURIComponent(reason)}`, {
+    const res = await apiFetch(`${API_BASE}/training/flag-active-learning/${screeningId}?reason=${encodeURIComponent(reason)}`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -449,13 +474,13 @@ export const api = {
 
   // Devices & Audit
   listDevices: async () => {
-    const res = await fetch(`${API_BASE}/devices`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/devices`, { headers: getHeaders() });
     return readJson(res);
   },
 
   listAuditLogs: async (action?: string) => {
     const url = action ? `${API_BASE}/audit/logs?action=${action}` : `${API_BASE}/audit/logs`;
-    const res = await fetch(url, { headers: getHeaders() });
+    const res = await apiFetch(url, { headers: getHeaders() });
     return readJson(res);
   },
 
@@ -463,7 +488,7 @@ export const api = {
   evaluateFrame: async (blob: Blob) => {
     const formData = new FormData();
     formData.append("file", blob, "frame.jpg");
-    const res = await fetch(`${API_BASE}/realtime/evaluate-frame`, {
+    const res = await apiFetch(`${API_BASE}/realtime/evaluate-frame`, {
       method: 'POST',
       body: formData
     });
@@ -472,7 +497,7 @@ export const api = {
   },
 
   autoCapture: async (formData: FormData) => {
-    const res = await fetch(`${API_BASE}/realtime/auto-capture`, {
+    const res = await apiFetch(`${API_BASE}/realtime/auto-capture`, {
       method: 'POST',
       headers: getHeaders(),
       body: formData
@@ -482,7 +507,7 @@ export const api = {
   },
 
   fuseFrames: async (formData: FormData) => {
-    const res = await fetch(`${API_BASE}/realtime/multi-frame-fuse`, {
+    const res = await apiFetch(`${API_BASE}/realtime/multi-frame-fuse`, {
       method: 'POST',
       headers: getHeaders(),
       body: formData
@@ -495,22 +520,22 @@ export const api = {
     const url = eye
       ? `${API_BASE}/realtime/forensics/${screeningId}?eye=${eye}`
       : `${API_BASE}/realtime/forensics/${screeningId}`;
-    const res = await fetch(url, { headers: getHeaders() });
+    const res = await apiFetch(url, { headers: getHeaders() });
     return readJson(res);
   },
 
   getReplay: async (screeningId: string) => {
-    const res = await fetch(`${API_BASE}/realtime/replay/${screeningId}`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/realtime/replay/${screeningId}`, { headers: getHeaders() });
     return readJson(res);
   },
 
   getBenchmarks: async () => {
-    const res = await fetch(`${API_BASE}/realtime/benchmarks`, { headers: getHeaders() });
+    const res = await apiFetch(`${API_BASE}/realtime/benchmarks`, { headers: getHeaders() });
     return readJson(res);
   },
 
   calibrateGeometry: async (formData: FormData) => {
-    const res = await fetch(`${API_BASE}/realtime/calibrate-geometry`, {
+    const res = await apiFetch(`${API_BASE}/realtime/calibrate-geometry`, {
       method: 'POST',
       headers: getHeaders(),
       body: formData

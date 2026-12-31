@@ -37,21 +37,21 @@ export const Navbar: React.FC<Props> = ({
     const mode = syncStatus.network.mode;
     if (mode === 'Mode C' || syncStatus.network.status === 'OFFLINE') {
       return (
-        <span className="badge badge-rose" title="Local offline mode. Cases safely buffered in SQLite.">
-          <WifiOff size={12} /> Blackout (Offline)
+        <span className="badge badge-rose" title="Simulated blackout; no actual network transfer.">
+          <WifiOff size={12} /> Simulated blackout
         </span>
       );
     }
     if (mode === 'Mode B' || syncStatus.network.status === 'LIMITED') {
       return (
-        <span className="badge badge-amber" title="Limited 2G/3G connectivity.">
-          <Wifi size={12} /> 2G/3G (Limited)
+        <span className="badge badge-amber" title="Simulated limited connectivity.">
+          <Wifi size={12} /> Simulated 2G/3G
         </span>
       );
     }
     return (
-      <span className="badge badge-emerald" title="4G / Broadband connection active.">
-        <Wifi size={12} /> 4G / Online
+      <span className="badge badge-emerald" title="Backend responding; network settings are simulated.">
+        <Wifi size={12} /> Backend online
       </span>
     );
   };

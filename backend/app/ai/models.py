@@ -1,4 +1,7 @@
 import torch
+import os
+from pathlib import Path
+from ..public_demo import PUBLIC_DEMO
 import torch.nn as nn
 import torch.nn.functional as F
 from typing import Dict, Tuple, Optional
@@ -142,8 +145,14 @@ class TrinetraNet(nn.Module):
             "fusion_embedding": fusion_out
         }
 
+def model_provenance():
+    configured = bool(os.environ.get("TRINETRA_MODEL_CHECKPOINT")) and not PUBLIC_DEMO
+    return {"weight_source": "LOCAL_CHECKPOINT_CONFIGURED" if configured else "UNTRAINED_PROTOTYPE",
+            "clinical_validation": "NOT_VALIDATED"}
+
+
 def build_trinetra_model() -> TrinetraNet:
-    """Build and initialize TrinetraNet with calibrated clinical prototype weights."""
+    """Initialize the existing architecture; only load an explicitly provided local checkpoint."""
     model = TrinetraNet(dropout_p=settings.MC_DROPOUT_RATE)
     # Initialize weights cleanly
     for m in model.modules():
@@ -154,4 +163,8 @@ def build_trinetra_model() -> TrinetraNet:
         elif isinstance(m, (nn.BatchNorm2d, nn.BatchNorm1d)):
             nn.init.constant_(m.weight, 1)
             nn.init.constant_(m.bias, 0)
+    checkpoint = os.environ.get("TRINETRA_MODEL_CHECKPOINT")
+    if checkpoint and not PUBLIC_DEMO:
+        state = torch.load(Path(checkpoint), map_location="cpu", weights_only=True)
+        model.load_state_dict(state, strict=True)
     return model

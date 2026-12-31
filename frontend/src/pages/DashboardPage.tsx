@@ -22,13 +22,15 @@ export const DashboardPage: React.FC<Props> = ({
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [screeningsAvailable, setScreeningsAvailable] = useState(false);
+  const [summary, setSummary] = useState<Awaited<ReturnType<typeof api.getScreeningSummary>> | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [scList, sync] = await Promise.allSettled([
+        const [scList, sync, stats] = await Promise.allSettled([
           api.listScreenings(),
-          api.getSyncStatus()
+          api.getSyncStatus(),
+          api.getScreeningSummary()
         ]);
         if (scList.status === 'fulfilled') {
           setScreenings(scList.value);
@@ -37,6 +39,7 @@ export const DashboardPage: React.FC<Props> = ({
           setScreenings([]);
           setScreeningsAvailable(false);
         }
+        setSummary(stats.status === "fulfilled" ? stats.value : null);
         setSyncStatus(sync.status === 'fulfilled' ? sync.value : null);
       } catch (err) {
         console.error("Dashboard fetch error:", err);
@@ -47,10 +50,10 @@ export const DashboardPage: React.FC<Props> = ({
     fetchData();
   }, []);
 
-  const totalPatients = screenings.length;
-  const completed = screenings.filter(s => s.status === 'completed' || s.status === 'referred').length;
-  const referred = screenings.filter(s => s.status === 'referred').length;
-  const ungradable = screenings.filter(s => s.status === 'ungradable').length;
+  const totalPatients = summary?.unique_patients;
+  const completed = summary?.bilaterally_analyzed;
+  const referred = summary?.referred_sessions;
+  const ungradable = summary?.ungradable_sessions;
 
   return (
     <div>
@@ -77,18 +80,18 @@ export const DashboardPage: React.FC<Props> = ({
             <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>Patients Screened</span>
             <Users size={18} color="var(--brand-cyan)" />
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--text-primary)' }}>{loading ? '…' : screeningsAvailable ? totalPatients : '—'}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--text-primary)' }}>{loading ? '…' : summary ? totalPatients : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--brand-emerald)', marginTop: '4px', fontWeight: 600 }}>
-            {publicDemo ? 'Synthetic demonstration cohort' : 'Active Daily Cohort'}
+            {publicDemo ? 'Synthetic demonstration cohort' : 'All unique patients with a screening session'}
           </div>
         </div>
 
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-muted)', marginBottom: '8px' }}>
-            <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>{publicDemo ? 'Demo AI Analyzed' : 'AI Verified'}</span>
+            <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>{publicDemo ? 'Demo AI Analyzed' : 'Bilateral AI Results'}</span>
             <CheckCircle size={18} color="var(--brand-emerald)" />
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-emerald)' }}>{loading ? '…' : screeningsAvailable ? completed : '—'}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-emerald)' }}>{loading ? '…' : summary ? completed : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
             Bilateral Analysis Complete
           </div>
@@ -99,7 +102,7 @@ export const DashboardPage: React.FC<Props> = ({
             <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>Clinical Referrals</span>
             <FileText size={18} color="var(--brand-amber)" />
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-amber)' }}>{loading ? '…' : screeningsAvailable ? referred : '—'}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-amber)' }}>{loading ? '…' : summary ? referred : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
             Referred to District Specialist
           </div>
@@ -110,7 +113,7 @@ export const DashboardPage: React.FC<Props> = ({
             <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>Ungradable Cases</span>
             <AlertTriangle size={18} color="var(--brand-rose)" />
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-rose)' }}>{loading ? '…' : screeningsAvailable ? ungradable : '—'}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-rose)' }}>{loading ? '…' : summary ? ungradable : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
             Optical Defocus / Shadow Recapture
           </div>

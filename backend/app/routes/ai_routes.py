@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..database import get_db, ScreeningSession, EyeImage, AIResult, BiomarkerRecord, AuditLog, User
 from ..auth import get_current_user
-from ..config import BASE_DIR
+from ..config import resolve_storage_path
 from ..ai.pipeline import execute_complete_ai_pipeline
 from ..utils import sanitize_for_json
 
@@ -22,9 +22,12 @@ def analyze_eye_image(
     if not eye_img:
         raise HTTPException(status_code=404, detail="Eye image not found")
         
-    local_path = BASE_DIR / eye_img.original_path.lstrip("/")
+    try:
+        local_path = resolve_storage_path(eye_img.original_path)
+    except ValueError:
+        raise HTTPException(status_code=409, detail="No captured image is available for analysis")
     if not local_path.exists():
-        raise HTTPException(status_code=404, detail=f"Image file not found on disk: {local_path}")
+        raise HTTPException(status_code=404, detail="Image file not found")
         
     img_bgr = cv2.imread(str(local_path))
     if img_bgr is None:
@@ -133,6 +136,8 @@ def analyze_entire_screening(
     od_macular, os_macular = False, False
     
     for img in screening.images:
+        if img.quality_status == "UNABLE_TO_ASSESS" or not img.original_path:
+            continue
         res = analyze_eye_image(img.id, db=db, current_user=current_user)
         results[img.eye] = res
         if img.eye == "OD":
@@ -161,7 +166,9 @@ def analyze_entire_screening(
         bilateral_notes.append("Awaiting eye image capture.")
         
     screening.bilateral_summary = " ".join(bilateral_notes)
-    screening.status = "completed"
+    both_accounted_for = {img.eye for img in screening.images
+                          if img.ai_result is not None or img.quality_status == "UNABLE_TO_ASSESS"} >= {"OD", "OS"}
+    screening.status = "completed" if both_accounted_for else "in_progress"
     db.commit()
     
     return sanitize_for_json({

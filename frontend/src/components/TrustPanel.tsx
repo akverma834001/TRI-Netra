@@ -95,7 +95,7 @@ export const TrustPanel: React.FC<Props> = ({ aiResult, biomarkers, eyeLabel }) 
             MACULAR / DME RISK
           </div>
           <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px', color: aiResult.macular_risk_flag ? 'var(--brand-rose)' : 'var(--text-primary)' }}>
-            {aiResult.macular_risk_flag ? "RISK FLAG DETECTED" : "No Significant Risk"}
+            {aiResult.macular_risk_flag ? "RISK FLAG DETECTED" : "No prototype flag"}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
             {aiResult.macular_risk_reason}
@@ -112,7 +112,7 @@ export const TrustPanel: React.FC<Props> = ({ aiResult, biomarkers, eyeLabel }) 
             PDR PROLIFERATIVE EVIDENCE
           </div>
           <div style={{ fontSize: '13px', fontWeight: 700, marginTop: '2px', color: aiResult.pdr_evidence_flag ? 'var(--brand-purple)' : 'var(--text-primary)' }}>
-            {aiResult.pdr_evidence_flag ? "PROLIFERATIVE EVIDENCE" : "None Detected"}
+            {aiResult.pdr_evidence_flag ? "PROLIFERATIVE EVIDENCE" : "No prototype flag"}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
             {aiResult.pdr_evidence_details}
@@ -124,11 +124,11 @@ export const TrustPanel: React.FC<Props> = ({ aiResult, biomarkers, eyeLabel }) 
       <div style={{ background: 'var(--bg-subtle)', padding: '14px', borderRadius: 'var(--radius-sm)', marginBottom: '16px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', textAlign: 'center' }}>
           <div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Calibrated Conf.</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Prototype score</div>
             <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--brand-cyan)', marginTop: '2px' }}>
               {Number.isFinite(aiResult.calibrated_confidence) ? `${(aiResult.calibrated_confidence * 100).toFixed(1)}%` : "Unavailable"}
             </div>
-            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Softmax T=1.15</div>
+            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Unvalidated scaling T=1.15</div>
           </div>
 
           <div>
@@ -154,7 +154,7 @@ export const TrustPanel: React.FC<Props> = ({ aiResult, biomarkers, eyeLabel }) 
             }}>
               {Number.isFinite(aiResult.ood_score) ? aiResult.ood_score.toFixed(2) : "Unavailable"}
             </div>
-            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Cutoff: 4.20</div>
+            <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Prototype threshold: 4.20</div>
           </div>
         </div>
       </div>

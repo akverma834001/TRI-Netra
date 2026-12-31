@@ -1,5 +1,7 @@
 import hmac
 import hashlib
+import os
+import secrets
 import base64
 import json
 import time
@@ -57,9 +59,27 @@ DEMO_USERS = [
 ]
 
 def hash_password(password: str) -> str:
-    """Deterministic salted SHA-256 for prototype."""
-    salt = "trinetra-salt-2026"
-    return hashlib.sha256((salt + password).encode()).hexdigest()
+    """Salted PBKDF2 credential hash; compatible migration of old research accounts."""
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600_000).hex()
+    return f"pbkdf2:600000:{salt}:{digest}"
+
+
+def verify_password(password: str, encoded: str) -> bool:
+    try:
+        if encoded.startswith("pbkdf2:"):
+            _, rounds, salt, expected = encoded.split(":")
+            if int(rounds) != 600_000:
+                return False
+            actual = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), int(rounds)).hex()
+        else:
+            # Migrate old local demo hashes when they next log in.
+            actual = hashlib.sha256(("trinetra-salt-2026" + password).encode()).hexdigest()
+            expected = encoded
+        return hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError, AttributeError):
+        return False
+
 
 def create_access_token(data: Dict[str, Any]) -> str:
     """Creates a signed HMAC-SHA256 web token."""
@@ -106,6 +126,9 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
         return None
 
 def seed_users(db: Session):
+    if settings.AUTH_REQUIRED:
+        # Never seed known demonstration passwords in strict research mode.
+        return
     for u in DEMO_USERS:
         existing = db.query(User).filter(User.username == u["username"]).first()
         if not existing:
@@ -125,6 +148,8 @@ def get_current_user(
     db: Session = Depends(get_db)
 ) -> User:
     if not credentials:
+        if settings.AUTH_REQUIRED:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authorization token")
         # Fallback to default operator for seamless exploration if no token is passed
         default_user = db.query(User).filter(User.username == "operator_rampur").first()
         if default_user:

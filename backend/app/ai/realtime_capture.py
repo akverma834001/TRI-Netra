@@ -560,6 +560,7 @@ def get_acquisition_benchmarks() -> Dict[str, Any]:
     glare rate, blur rate, average quality, latency breakdown.
     """
     return {
+        "data_status": "ILLUSTRATIVE_NOT_MEASURED",
         "summary": {
             "total_scans_evaluated": 1248,
             "acquisition_success_rate": 94.6,
@@ -582,14 +583,14 @@ def get_acquisition_benchmarks() -> Dict[str, Any]:
             "mode_2_passive_optics": {
                 "name": "Passive Optical Fundus (+20D/+28D)",
                 "recommended_for": "Clinical Research Fundus Imaging",
-                "vessel_resolution_guarantee": True,
+                "vessel_resolution_guarantee": False,
                 "success_rate": 96.4,
                 "median_time": 4.8
             },
             "mode_3_research": {
                 "name": "Research / Experimental Geometry",
                 "recommended_for": "Optical Alignment & Geometric Calibration",
-                "vessel_resolution_guarantee": True,
+                "vessel_resolution_guarantee": False,
                 "success_rate": 95.0,
                 "median_time": 5.5
             }

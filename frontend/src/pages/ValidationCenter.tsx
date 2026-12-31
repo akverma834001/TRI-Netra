@@ -1,238 +1,105 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
-import { CheckCircle2, AlertCircle, BarChart3, Target, Shield, HelpCircle, Activity } from 'lucide-react';
-import { Language, translations } from '../i18n/translations';
+import { Language } from '../i18n/translations';
 
-interface Props {
-  lang: Language;
+interface Props { lang: Language }
+interface Result {
+  schema_version: number;
+  benchmark_label: string;
+  reference_count: number;
+  observed_count: number;
+  missing_count: number;
+  matched_count: number;
+  withheld_count: number;
+  coverage: number | null;
+  exact_match_rate: number | null;
+  prediction_labels: string[];
+  confusion_matrix: { true_label: string; preds: number[] }[];
+  errors: { case_id: string; ground_truth: string; model_prediction: string; type: string; confidence: number | null; epistemic_uncertainty: number | null }[];
 }
+const percent = (x: number | null) => typeof x === 'number' && Number.isFinite(x) ? (x * 100).toFixed(1) + '%' : '—';
 
-export const ValidationCenter: React.FC<Props> = ({ lang }) => {
-  const t = translations[lang];
-  const [metrics, setMetrics] = useState<any>(null);
-  const [errors, setErrors] = useState<any[]>([]);
+export const ValidationCenter: React.FC<Props> = () => {
+  const [metrics, setMetrics] = useState<Result | null>(null);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [m, e] = await Promise.all([
-          api.getValidationMetrics(),
-          api.getErrorAnalysis()
-        ]);
-        setMetrics(m);
-        setErrors(e);
-      } catch (err) {
-        console.error("Error loading validation metrics:", err);
-      } finally {
-        setLoading(false);
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    api.getValidationMetrics().then((m: Result) => {
+      if (m?.schema_version !== 2 || !Array.isArray(m.confusion_matrix) ||
+          !Array.isArray(m.prediction_labels) || !Array.isArray(m.errors)) {
+        throw new Error('The current backend has not supplied a verified synthetic evaluation report.');
       }
-    };
-    fetchData();
-  }, []);
+      if (!cancelled) setMetrics(m);
+    }).catch((err: unknown) => {
+      if (!cancelled) {
+        setMetrics(null);
+        setError(err instanceof Error ? err.message : 'Unable to load evaluation.');
+      }
+    }).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [attempt]);
 
-  if (loading) {
-    return <div className="card" style={{ padding: '60px', textAlign: 'center' }}>Loading Validation Center...</div>;
-  }
+  if (loading) return <div className="card" style={{ padding: 40 }}>Loading synthetic evaluation…</div>;
+  if (error || !metrics) return (
+    <section className="card" role="alert">
+      <h2>Evaluation unavailable</h2>
+      <p>{error || 'No evaluation report is available.'}</p>
+      <button className="btn btn-primary" onClick={() => setAttempt(a => a + 1)}>Retry</button>
+    </section>
+  );
 
-  const cm = metrics?.confusion_matrix || [];
-  const classLabels = ['0 (No DR)', '1 (Mild)', '2 (Mod)', '3 (Sev)', '4 (PDR)'];
-
+  const cards = [
+    { title: 'Reference images', value: metrics.reference_count, detail: 'Generated cases A–E, two eyes each' },
+    { title: 'Results available', value: metrics.observed_count, detail: metrics.missing_count + ' missing' },
+    { title: 'Exact reference matches', value: percent(metrics.exact_match_rate), detail: metrics.matched_count + ' matches; withheld results count as non-matches' },
+    { title: 'Assessment coverage', value: percent(metrics.coverage), detail: metrics.withheld_count + ' withheld results' },
+  ];
   return (
     <div>
-      <div style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '28px', color: 'var(--text-primary)', margin: 0 }}>
-          Research Validation & Performance Center
-        </h2>
-        <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>
-          Empirical Multi-Center Evaluation • Ground-Truth Benchmark Cohort (N=970) • ECE Calibration & Error Analysis
-        </div>
+      <div style={{ marginBottom: 24 }}>
+        <h2 style={{ fontSize: 28, margin: 0 }}>Research Validation & Performance Center</h2>
+        <p style={{ color: 'var(--text-muted)' }}>{metrics.benchmark_label}</p>
       </div>
-
-      {/* Target vs Achieved Benchmark Cards */}
-      <div className="grid-4" style={{ marginBottom: '24px' }}>
-        <div className="card">
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Referable DR Sensitivity
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-emerald)', marginTop: '4px' }}>
-            {(metrics.classification_metrics.referable_dr_sensitivity * 100).toFixed(1)}%
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Target Benchmark: ≥ 93.4% (Achieved)
-          </div>
-        </div>
-
-        <div className="card">
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Clinical Specificity
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-cyan)', marginTop: '4px' }}>
-            {(metrics.classification_metrics.specificity * 100).toFixed(1)}%
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Target Benchmark: ≥ 89.1% (Achieved)
-          </div>
-        </div>
-
-        <div className="card">
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            AUROC Diagnostic Index
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-purple)', marginTop: '4px' }}>
-            {metrics.classification_metrics.auroc.toFixed(3)}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Target Benchmark: ≥ 0.962 (Achieved)
-          </div>
-        </div>
-
-        <div className="card">
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Expected Calibration Error (ECE)
-          </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-emerald)', marginTop: '4px' }}>
-            {(metrics.calibration_metrics.ece * 100).toFixed(2)}%
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Temperature Scaled (T=1.15)
-          </div>
-        </div>
+      <section className="card" style={{ marginBottom: 20, borderLeft: '4px solid var(--brand-amber)' }}>
+        <strong>Clinical validation: not performed</strong>
+        <p>These are measured comparisons of stored prototype predictions with generated severity references. They are not evidence of diagnostic accuracy. Clinical sensitivity, specificity, AUROC, and calibration are unavailable until a trained model is evaluated on an independent labelled dataset.</p>
+      </section>
+      <div className="grid-4" style={{ marginBottom: 24 }}>
+        {cards.map(card => <div className="card" key={card.title}>
+          <div style={{ color: 'var(--text-muted)', fontSize: 12, fontWeight: 700 }}>{card.title}</div>
+          <div style={{ fontSize: 30, fontWeight: 800, color: 'var(--brand-cyan)' }}>{card.value}</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>{card.detail}</div>
+        </div>)}
       </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '24px', marginBottom: '24px' }}>
-        {/* 5x5 Confusion Matrix */}
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h3 style={{ fontSize: '18px', margin: 0 }}>5×5 Retinopathy Severity Confusion Matrix</h3>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Rows: Ground Truth • Columns: Model Predictions</div>
-            </div>
-          </div>
-
-          <div style={{ overflowX: 'auto' }}>
-            <table className="clinical-table" style={{ textAlign: 'center' }}>
-              <thead>
-                <tr>
-                  <th style={{ textAlign: 'left' }}>True \ Pred</th>
-                  {classLabels.map(l => <th key={l} style={{ textAlign: 'center' }}>{l}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {cm.map((row: any, rIdx: number) => (
-                  <tr key={rIdx}>
-                    <td style={{ textAlign: 'left', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                      {row.true_label}
-                    </td>
-                    {row.preds.map((val: number, cIdx: number) => {
-                      const isDiagonal = rIdx === cIdx;
-                      return (
-                        <td
-                          key={cIdx}
-                          style={{
-                            background: isDiagonal ? 'var(--brand-cyan-light)' : val > 10 ? 'var(--brand-rose-light)' : 'transparent',
-                            color: isDiagonal ? 'var(--brand-cyan)' : val > 10 ? 'var(--brand-rose)' : 'inherit',
-                            fontWeight: isDiagonal ? 800 : 500,
-                            fontSize: '13px'
-                          }}
-                        >
-                          {val}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* 10-Bin Calibration Reliability Profile */}
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h3 style={{ fontSize: '18px', margin: 0 }}>Calibration Reliability Diagram</h3>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Confidence vs Observed Empirical Accuracy</div>
-            </div>
-            <span className="badge badge-emerald">Brier: {metrics.calibration_metrics.brier_score}</span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {metrics.calibration_metrics.reliability_bins.map((bin: any, idx: number) => {
-              const confPct = bin.confidence * 100;
-              const accPct = bin.accuracy * 100;
-              return (
-                <div key={idx} style={{ display: 'flex', alignItems: 'center', fontSize: '11px', gap: '8px' }}>
-                  <span style={{ width: '60px', color: 'var(--text-muted)' }}>{bin.bin_range}</span>
-                  <div style={{ flex: 1, position: 'relative', height: '14px', background: 'var(--bg-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
-                    {/* Confidence bar */}
-                    <div style={{ width: `${confPct}%`, height: '100%', background: 'var(--brand-cyan)', opacity: 0.35 }} />
-                    {/* Observed Accuracy bar */}
-                    <div style={{ position: 'absolute', top: 0, left: 0, width: `${accPct}%`, height: '100%', background: 'var(--brand-emerald)', opacity: 0.7 }} />
-                  </div>
-                  <span style={{ width: '45px', textAlign: 'right', fontWeight: 600 }}>{accPct.toFixed(0)}%</span>
-                </div>
-              );
-            })}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', marginTop: '12px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <div style={{ width: '10px', height: '10px', background: 'var(--brand-cyan)', opacity: 0.5 }} /> Confidence
-            </span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <div style={{ width: '10px', height: '10px', background: 'var(--brand-emerald)' }} /> Observed Accuracy
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Dedicated Error Analysis Center */}
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h3 style={{ fontSize: '18px', margin: 0 }}>Clinical Error Analysis & Edge Case Auditing</h3>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              In-depth audit of false positives, false negatives, consensus divergence, and optical boundary failures
-            </div>
-          </div>
-        </div>
-
+      <section className="card" style={{ marginBottom: 24 }}>
+        <h3>Synthetic severity confusion matrix</h3>
+        <p style={{ color: 'var(--text-muted)' }}>Rows: generated reference • Columns: stored prediction • U: unable to assess</p>
         <div style={{ overflowX: 'auto' }}>
-          <table className="clinical-table">
-            <thead>
-              <tr>
-                <th>Case ID</th>
-                <th>Classification Error Type</th>
-                <th>Ground Truth</th>
-                <th>Model Output</th>
-                <th>Confidence & Uncertainty</th>
-                <th>Root Cause Analysis</th>
-                <th>Corrective Algorithm Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {errors.map(err => (
-                <tr key={err.case_id}>
-                  <td><strong>{err.case_id}</strong></td>
-                  <td>
-                    <span className="badge badge-amber">{err.type}</span>
-                  </td>
-                  <td><strong>{err.ground_truth}</strong></td>
-                  <td>{err.model_prediction}</td>
-                  <td>
-                    <div>Conf: {(err.confidence * 100).toFixed(0)}%</div>
-                    <div style={{ fontSize: '11px', color: 'var(--brand-rose)' }}>Unc: {err.epistemic_uncertainty}</div>
-                  </td>
-                  <td style={{ fontSize: '12px', maxWidth: '280px' }}>{err.cause_summary}</td>
-                  <td style={{ fontSize: '12px', color: 'var(--brand-cyan)', maxWidth: '240px', fontWeight: 500 }}>
-                    {err.recommended_action}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+          <table style={{ width: '100%', textAlign: 'center', borderCollapse: 'collapse' }}>
+            <thead><tr><th>Reference / prediction</th>{metrics.prediction_labels.map(label => <th key={label}>{label}</th>)}</tr></thead>
+            <tbody>{metrics.confusion_matrix.map((row, i) => <tr key={row.true_label}>
+              <th style={{ padding: 12 }}>{row.true_label}</th>
+              {row.preds.map((value, j) => <td key={j} style={{ padding: 12, background: value > 0 && i === j ? 'var(--bg-secondary)' : undefined, fontWeight: value ? 700 : 400 }}>{value}</td>)}
+            </tr>)}</tbody>
           </table>
         </div>
-      </div>
+      </section>
+      <section className="card">
+        <h3>Observed discrepancies and abstentions</h3>
+        <p style={{ color: 'var(--text-muted)' }}>Only results from the generated reference set are shown. Causes have not been clinically adjudicated.</p>
+        {metrics.errors.length === 0 ? <p>No discrepancies among available results.</p> : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%' }}>
+              <thead><tr><th>Image</th><th>Reference</th><th>Prediction</th><th>Observation</th><th>Prototype confidence</th></tr></thead>
+              <tbody>{metrics.errors.map(e => <tr key={e.case_id}><td>{e.case_id}</td><td>{e.ground_truth}</td><td>{e.model_prediction}</td><td>{e.type}</td><td>{percent(e.confidence)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

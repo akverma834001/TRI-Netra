@@ -9,7 +9,8 @@ from .preprocessing import preprocess_retinal_image
 from .anatomy import locate_optic_disc, locate_fovea_and_macula, segment_retinal_vessels
 from .lesions import detect_microaneurysms, detect_hemorrhages, detect_hard_exudates
 from .biomarkers import compute_12d_biomarker_vector
-from .models import build_trinetra_model, TrinetraNet
+from .models import build_trinetra_model, TrinetraNet, model_provenance
+from .synthetic_validation import uncertainty_rejected
 from .uncertainty import run_monte_carlo_dropout
 from .ood import evaluate_ood
 from .explainability import create_explainability_package
@@ -112,7 +113,8 @@ def execute_complete_ai_pipeline(
         vessel_density=vessel_res["vessel_density"],
         optic_disc_detected=od_res["confidence"] > 0.50,
         quality_score=quality_res["quality_score"],
-        fov_ratio=quality_res["fov_ratio"]
+        fov_ratio=quality_res["fov_ratio"],
+        mean_color_range=float(np.mean(np.ptp(img_bgr.astype(np.float32), axis=2)))
     )
     
     # -------------------------------------------------------------
@@ -137,6 +139,10 @@ def execute_complete_ai_pipeline(
         predicted_grade = "U"
         predicted_label = "Unable to reliably assess (Out of Distribution)"
         clinical_recommendation = ood_res["clinical_guidance"]
+    elif uncertainty_rejected(mc_res["epistemic_uncertainty"]):
+        predicted_grade = "U"
+        predicted_label = "Unable to reliably assess (High prototype uncertainty)"
+        clinical_recommendation = "Assessment withheld; research review required."
     else:
         # Rule-informed clinical calibration with biomarkers:
         # If severe hemorrhagic burden in multiple quadrants -> at least Grade 2 or 3
@@ -281,7 +287,8 @@ def execute_complete_ai_pipeline(
             "other_abnormality_flag": other_abnormality_flag,
             "other_abnormality_details": other_details,
             "recommendation": clinical_recommendation,
-            "calibration_status": "Temperature Scaled (T=1.15)"
+            "calibration_status": "Prototype scaling (not clinically calibrated)",
+            **model_provenance()
         },
         "explainability": {
             "gradcam_url": f"/storage/{gradcam_rel_path}",

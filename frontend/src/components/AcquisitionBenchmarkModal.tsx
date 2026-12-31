@@ -65,7 +65,7 @@ export const AcquisitionBenchmarkModal: React.FC<Props> = ({ onClose }) => {
             <div>
               <h3 style={{ margin: 0, fontSize: '16px' }}>Real-Time Acquisition & Optical Benchmarks</h3>
               <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                Empirical Performance • Latency Breakdown • A/B Optical Evaluation
+                Illustrative design examples • No real field validation performed
               </div>
             </div>
           </div>
@@ -83,7 +83,7 @@ export const AcquisitionBenchmarkModal: React.FC<Props> = ({ onClose }) => {
               <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--brand-emerald)', marginTop: '4px' }}>
                 {benchmarks?.summary?.acquisition_success_rate || 94.6}%
               </div>
-              <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>1,248 Field Scans</div>
+              <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Example scenario, not measured field scans</div>
             </div>
 
             <div className="card" style={{ padding: '14px', textAlign: 'center' }}>
@@ -136,7 +136,7 @@ export const AcquisitionBenchmarkModal: React.FC<Props> = ({ onClose }) => {
                 </div>
                 <div style={{ fontSize: '11px' }}>
                   <strong>Success Rate:</strong> 96.4%<br />
-                  <strong>Vessel Resolution:</strong> <span style={{ color: 'var(--brand-emerald)' }}>Verified (Frangi)</span><br />
+                  <strong>Vessel Resolution:</strong> <span style={{ color: 'var(--brand-emerald)' }}>Not validated</span><br />
                   <strong>Median Time:</strong> 4.8s
                 </div>
               </div>
@@ -148,7 +148,7 @@ export const AcquisitionBenchmarkModal: React.FC<Props> = ({ onClose }) => {
                 </div>
                 <div style={{ fontSize: '11px' }}>
                   <strong>Success Rate:</strong> 95.0%<br />
-                  <strong>Vessel Resolution:</strong> <span style={{ color: 'var(--brand-cyan)' }}>High-Fidelity</span><br />
+                  <strong>Vessel Resolution:</strong> <span style={{ color: 'var(--brand-cyan)' }}>Not validated</span><br />
                   <strong>Median Time:</strong> 5.5s
                 </div>
               </div>
@@ -169,7 +169,7 @@ export const AcquisitionBenchmarkModal: React.FC<Props> = ({ onClose }) => {
                 <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
                   <th style={{ padding: '6px' }}>Pipeline Stage</th>
                   <th style={{ padding: '6px' }}>Execution Layer</th>
-                  <th style={{ padding: '6px' }}>Measured Latency</th>
+                  <th style={{ padding: '6px' }}>Illustrative Latency</th>
                 </tr>
               </thead>
               <tbody>

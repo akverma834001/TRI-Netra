@@ -25,6 +25,7 @@ def get_sync_status(db: Session = Depends(get_db)):
     
     return {
         "network": CURRENT_NETWORK_STATE,
+        "sync_scope": "SIMULATED_LOCAL_QUEUE",
         "sync_metrics": {
             "pending_count": pending_count,
             "failed_count": failed_count,
@@ -55,7 +56,7 @@ def get_sync_queue(
     ]
 
 @router.post("/trigger")
-def trigger_synchronization(db: Session = Depends(get_db)):
+def trigger_synchronization(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """
     Executes synchronization of pending queue items according to active network conditions.
     If in Mode C (Blackout), fails with simulated network unreachable and increments retries.
@@ -98,16 +99,22 @@ def trigger_synchronization(db: Session = Depends(get_db)):
             "success": True,
             "synced_count": synced_count,
             "failed_count": 0,
-            "message": f"Successfully synchronized {synced_count} records via {mode} link."
+            "message": f"Simulation completed: {synced_count} local queue entries marked synced in {mode}. No remote transfer was performed."
         }
 
 @router.post("/enqueue/{screening_id}")
-def enqueue_screening_for_sync(screening_id: str, db: Session = Depends(get_db)):
+def enqueue_screening_for_sync(screening_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Queues a screening session for offline sync."""
     sc = db.query(ScreeningSession).filter(ScreeningSession.id == screening_id).first()
     if not sc:
         raise HTTPException(status_code=404, detail="Screening not found")
         
+    existing = db.query(SyncQueueItem).filter(
+        SyncQueueItem.entity_type == "screening", SyncQueueItem.entity_id == screening_id,
+        SyncQueueItem.status.in_(["PENDING", "FAILED"])
+    ).first()
+    if existing:
+        return {"message": "Already queued in local simulation", "queue_id": existing.id}
     queue_item = SyncQueueItem(
         entity_type="screening",
         entity_id=screening_id,

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db, ScreeningSession, ClinicalReview, AuditLog, User
 from ..schemas import ClinicalReviewRequest
 from ..auth import get_current_user
+from ..config import settings
 from ..public_demo import PUBLIC_DEMO
 
 router = APIRouter(prefix="/reviews", tags=["Clinical Review & Human-in-the-Loop"])
@@ -16,6 +17,8 @@ def submit_clinical_review(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    if settings.AUTH_REQUIRED and current_user.role != "ophthalmologist":
+        raise HTTPException(status_code=403, detail="Specialist role required")
     screening = db.query(ScreeningSession).filter(ScreeningSession.id == screening_id).first()
     if not screening:
         raise HTTPException(status_code=404, detail="Screening session not found")

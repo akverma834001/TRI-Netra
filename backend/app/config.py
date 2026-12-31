@@ -5,7 +5,10 @@ from pathlib import Path
 from dataclasses import dataclass
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-STORAGE_DIR = BASE_DIR / "storage"
+# A private data root can be mounted as a Railway volume later. Keep the
+# database outside all publicly served media directories.
+DATA_DIR = Path(os.environ["TRINETRA_DATA_DIR"]).expanduser().resolve() if os.environ.get("TRINETRA_DATA_DIR") else BASE_DIR
+STORAGE_DIR = DATA_DIR / "storage"
 ORIGINAL_IMG_DIR = STORAGE_DIR / "original"
 PROCESSED_IMG_DIR = STORAGE_DIR / "processed"
 MASKS_DIR = STORAGE_DIR / "masks"
@@ -23,7 +26,8 @@ class Settings:
     DISCLAIMER: str = "Research / Demonstration Prototype — Not a Clinically Validated Diagnostic Device"
     
     # Database
-    DATABASE_URL: str = f"sqlite:///{BASE_DIR}/trinetra.db"
+    DATABASE_URL: str = f"sqlite:///{DATA_DIR}/trinetra.db"
+    AUTH_REQUIRED: bool = os.environ.get("TRINETRA_REQUIRE_AUTH") == "1" and not PUBLIC_DEMO
     
     # Eye 1: Optical Gatekeeper thresholds
     DEFAULT_FOCUS_THRESHOLD: float = 110.0      # Laplacian variance threshold
@@ -44,8 +48,18 @@ class Settings:
     # Grade 4 or PDR evidence or Macular risk -> Emergency / Immediate escalation
     
     # Secret Key for prototype session tokens
-    SECRET_KEY: str = os.environ.get("TRINETRA_SECRET_KEY") or (secrets.token_urlsafe(48) if PUBLIC_DEMO else "trinetra-teleophthalmology-secret-key-2026")
+    SECRET_KEY: str = os.environ.get("TRINETRA_SECRET_KEY") or secrets.token_urlsafe(48)
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
 
 settings = Settings()
+
+
+def resolve_storage_path(url: str) -> Path:
+    """Translate a stored media URL to the configured root without traversal."""
+    if not url.startswith("/storage/"):
+        raise ValueError("Invalid storage path")
+    target = (STORAGE_DIR / url[len("/storage/"):]).resolve()
+    if not target.is_relative_to(STORAGE_DIR.resolve()):
+        raise ValueError("Invalid storage path")
+    return target
