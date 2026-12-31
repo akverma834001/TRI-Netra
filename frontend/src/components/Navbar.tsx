@@ -29,7 +29,11 @@ export const Navbar: React.FC<Props> = ({
   const t = translations[lang];
 
   const getNetworkBadge = () => {
-    if (!syncStatus) return null;
+    if (!syncStatus) return (
+      <span className="badge badge-amber" title="The backend has not returned a valid sync status.">
+        <WifiOff size={12} /> Sync status unavailable
+      </span>
+    );
     const mode = syncStatus.network.mode;
     if (mode === 'Mode C' || syncStatus.network.status === 'OFFLINE') {
       return (

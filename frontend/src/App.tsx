@@ -58,6 +58,7 @@ export const App: React.FC = () => {
         const sync = await api.getSyncStatus();
         setSyncStatus(sync);
       } catch (err) {
+        setSyncStatus(null);
         console.warn("Initial sync status check:", err);
       }
     };
@@ -68,7 +69,7 @@ export const App: React.FC = () => {
         const sync = await api.getSyncStatus();
         setSyncStatus(sync);
       } catch {
-        // network silent
+        setSyncStatus(null); // Never present stale status as current.
       }
     }, 10000);
     return () => clearInterval(interval);

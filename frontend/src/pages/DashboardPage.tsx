@@ -20,16 +20,23 @@ export const DashboardPage: React.FC<Props> = ({
   const [screenings, setScreenings] = useState<any[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [screeningsAvailable, setScreeningsAvailable] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [scList, sync] = await Promise.all([
+        const [scList, sync] = await Promise.allSettled([
           api.listScreenings(),
           api.getSyncStatus()
         ]);
-        setScreenings(scList);
-        setSyncStatus(sync);
+        if (scList.status === 'fulfilled') {
+          setScreenings(scList.value);
+          setScreeningsAvailable(true);
+        } else {
+          setScreenings([]);
+          setScreeningsAvailable(false);
+        }
+        setSyncStatus(sync.status === 'fulfilled' ? sync.value : null);
       } catch (err) {
         console.error("Dashboard fetch error:", err);
       } finally {
@@ -69,7 +76,7 @@ export const DashboardPage: React.FC<Props> = ({
             <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>Patients Screened</span>
             <Users size={18} color="var(--brand-cyan)" />
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--text-primary)' }}>{totalPatients}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--text-primary)' }}>{loading ? '…' : screeningsAvailable ? totalPatients : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--brand-emerald)', marginTop: '4px', fontWeight: 600 }}>
             Active Daily Cohort
           </div>
@@ -80,7 +87,7 @@ export const DashboardPage: React.FC<Props> = ({
             <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>AI Verified</span>
             <CheckCircle size={18} color="var(--brand-emerald)" />
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-emerald)' }}>{completed}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-emerald)' }}>{loading ? '…' : screeningsAvailable ? completed : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
             Bilateral Analysis Complete
           </div>
@@ -91,7 +98,7 @@ export const DashboardPage: React.FC<Props> = ({
             <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>Clinical Referrals</span>
             <FileText size={18} color="var(--brand-amber)" />
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-amber)' }}>{referred}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-amber)' }}>{loading ? '…' : screeningsAvailable ? referred : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
             Referred to District Specialist
           </div>
@@ -102,7 +109,7 @@ export const DashboardPage: React.FC<Props> = ({
             <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>Ungradable Cases</span>
             <AlertTriangle size={18} color="var(--brand-rose)" />
           </div>
-          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-rose)' }}>{ungradable}</div>
+          <div style={{ fontSize: '32px', fontWeight: 800, color: 'var(--brand-rose)' }}>{loading ? '…' : screeningsAvailable ? ungradable : '—'}</div>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
             Optical Defocus / Shadow Recapture
           </div>
@@ -130,10 +137,10 @@ export const DashboardPage: React.FC<Props> = ({
             <h4 style={{ margin: 0, fontSize: '14px' }}>Telemedicine Network</h4>
           </div>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
-            Active Mode: <strong>{syncStatus?.network.mode || "Mode A (4G)"}</strong> ({syncStatus?.network.status || "ONLINE"})
+            Active Mode: <strong>{syncStatus?.network.mode ?? "Unavailable"}</strong> ({syncStatus?.network.status ?? "Unknown"})
           </div>
           <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>
-            Sync Queue: {syncStatus?.sync_metrics.pending_count || 0} pending records
+            Sync Queue: {syncStatus ? `${syncStatus.sync_metrics.pending_count} pending records` : 'Unavailable'}
           </div>
         </div>
 
@@ -181,6 +188,9 @@ export const DashboardPage: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
+              {!loading && !screeningsAvailable && (
+                <tr><td colSpan={8} style={{ padding: '24px', textAlign: 'center' }}>Screening records unavailable. Connect the TRI-Netra backend to load live records.</td></tr>
+              )}
               {screenings.map(sc => (
                 <tr key={sc.id}>
                   <td><strong>{sc.id}</strong></td>

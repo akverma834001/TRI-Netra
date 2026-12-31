@@ -14,6 +14,7 @@ export const OfflineSyncCenter: React.FC<Props> = ({ lang }) => {
   const [queueItems, setQueueItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [syncUnavailable, setSyncUnavailable] = useState(false);
 
   const fetchSyncData = async () => {
     try {
@@ -23,8 +24,12 @@ export const OfflineSyncCenter: React.FC<Props> = ({ lang }) => {
       ]);
       setSyncStatus(status);
       setQueueItems(q);
+      setSyncUnavailable(false);
     } catch (err) {
-      console.error("Error loading sync center:", err);
+      setSyncStatus(null);
+      setQueueItems([]);
+      setSyncUnavailable(true);
+      console.warn("Error loading sync center:", err);
     }
   };
 
@@ -33,6 +38,10 @@ export const OfflineSyncCenter: React.FC<Props> = ({ lang }) => {
   }, []);
 
   const handleSwitchNetworkMode = async (mode: string) => {
+    if (!syncStatus) {
+      setSyncMessage('Sync backend unavailable. Retry the connection first.');
+      return;
+    }
     let bandwidth = 5000.0;
     let packetLoss = 0.005;
     let latency = 45.0;
@@ -86,11 +95,18 @@ export const OfflineSyncCenter: React.FC<Props> = ({ lang }) => {
           </div>
         </div>
 
-        <button className="btn btn-primary" onClick={handleTriggerSync} disabled={loading}>
+        <button className="btn btn-primary" onClick={handleTriggerSync} disabled={loading || !syncStatus}>
           <RefreshCw size={16} className={loading ? 'pulse-glow' : ''} />
           <span>{loading ? "Synchronizing Queue..." : "Trigger Synchronization"}</span>
         </button>
       </div>
+
+      {syncUnavailable && (
+        <div role="status" style={{ padding: '14px 18px', marginBottom: '20px', borderRadius: 'var(--radius-sm)', background: 'var(--brand-amber-light)', color: 'var(--brand-amber)' }}>
+          Sync backend unavailable. Network modes and live queue counts cannot be verified.
+          <button className="btn btn-secondary btn-sm" style={{ marginLeft: '12px' }} onClick={fetchSyncData}>Retry</button>
+        </div>
+      )}
 
       {syncMessage && (
         <div style={{
@@ -176,8 +192,8 @@ export const OfflineSyncCenter: React.FC<Props> = ({ lang }) => {
             </div>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <span className="badge badge-amber">{syncStatus?.sync_metrics.pending_count || 0} Pending</span>
-            <span className="badge badge-emerald">{syncStatus?.sync_metrics.synced_count || 0} Synced</span>
+            <span className="badge badge-amber">{syncStatus?.sync_metrics.pending_count ?? '—'} Pending</span>
+            <span className="badge badge-emerald">{syncStatus?.sync_metrics.synced_count ?? '—'} Synced</span>
           </div>
         </div>
 
@@ -215,7 +231,7 @@ export const OfflineSyncCenter: React.FC<Props> = ({ lang }) => {
               {queueItems.length === 0 && (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '30px' }}>
-                    Sync queue is clean. All local records are synchronized.
+                    {syncUnavailable || !syncStatus ? 'Sync queue unavailable; no live records could be verified.' : 'Sync queue is clean. All local records are synchronized.'}
                   </td>
                 </tr>
               )}

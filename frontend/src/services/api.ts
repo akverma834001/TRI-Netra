@@ -33,11 +33,40 @@ const getHeaders = () => {
   return headers;
 };
 
+// Only successful JSON responses may enter application state. An HTTP error
+// or SPA fallback document is not a patient record or an online sync status.
+async function readJson(res: Response) {
+  if (!res.ok) throw new Error(`Backend request failed (HTTP ${res.status}).`);
+  try {
+    return await res.json();
+  } catch {
+    throw new Error('Backend did not return valid JSON.');
+  }
+}
+
+async function readArray(res: Response) {
+  const data = await readJson(res);
+  if (!Array.isArray(data)) throw new Error('Backend returned an invalid list.');
+  return data;
+}
+
+function validateSyncStatus(data: any): SyncStatus {
+  const network = data?.network;
+  const metrics = data?.sync_metrics;
+  if (!network || typeof network.mode !== 'string' || typeof network.status !== 'string' ||
+      !metrics || !['pending_count', 'failed_count', 'synced_count', 'total_items'].every(
+        key => typeof metrics[key] === 'number' && Number.isFinite(metrics[key]) && metrics[key] >= 0
+      )) {
+    throw new Error('Backend returned an incomplete sync status.');
+  }
+  return data;
+}
+
 export const api = {
   // Health
   getHealth: async () => {
     const res = await fetch(`${API_BASE}/health`);
-    return res.json();
+    return readJson(res);
   },
 
   // Auth
@@ -48,7 +77,7 @@ export const api = {
       body: JSON.stringify({ username, password })
     });
     if (!res.ok) throw new Error('Invalid credentials');
-    const data = await res.json();
+    const data = await readJson(res);
     setAuthToken(data.access_token);
     return data;
   },
@@ -58,21 +87,21 @@ export const api = {
       method: 'POST',
       headers: getHeaders()
     });
-    const data = await res.json();
+    const data = await readJson(res);
     setAuthToken(data.access_token);
     return data;
   },
 
   getMe: async (): Promise<User> => {
     const res = await fetch(`${API_BASE}/auth/me`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   // Patients
   listPatients: async (search?: string): Promise<Patient[]> => {
     const url = search ? `${API_BASE}/patients?search=${encodeURIComponent(search)}` : `${API_BASE}/patients`;
     const res = await fetch(url, { headers: getHeaders() });
-    return res.json();
+    return readArray(res);
   },
 
   createPatient: async (patient: Omit<Patient, 'id'>): Promise<Patient> => {
@@ -88,7 +117,7 @@ export const api = {
       error.data = errData;
       throw error;
     }
-    return res.json();
+    return readJson(res);
   },
 
   lookupPatientByPhone: async (phone: string): Promise<PatientLookupResult> => {
@@ -99,7 +128,7 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Lookup failed' }));
       throw new Error(err.detail || 'Lookup failed');
     }
-    return res.json();
+    return readJson(res);
   },
 
   getPatientHistory: async (patientId: string): Promise<PatientHistoryResponse> => {
@@ -110,7 +139,7 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Failed to fetch patient history' }));
       throw new Error(err.detail || 'Failed to fetch patient history');
     }
-    return res.json();
+    return readJson(res);
   },
 
   updatePatient: async (patientId: string, data: Partial<Patient>): Promise<Patient> => {
@@ -123,20 +152,20 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Failed to update patient' }));
       throw new Error(err.detail || 'Failed to update patient');
     }
-    return res.json();
+    return readJson(res);
   },
 
   getPatient: async (id: string): Promise<Patient> => {
     const res = await fetch(`${API_BASE}/patients/${id}`, { headers: getHeaders() });
     if (!res.ok) throw new Error('Patient not found');
-    return res.json();
+    return readJson(res);
   },
 
   // Screenings
   listScreenings: async (status?: string) => {
     const url = status ? `${API_BASE}/screenings?status=${status}` : `${API_BASE}/screenings`;
     const res = await fetch(url, { headers: getHeaders() });
-    return res.json();
+    return readArray(res);
   },
 
   createScreening: async (patientId: string, facility: string = "PHC Rampur") => {
@@ -155,7 +184,7 @@ export const api = {
       const errData = await res.json().catch(() => ({ detail: 'Failed to create screening session' }));
       throw new Error(errData.detail || `Screening creation failed (${res.status})`);
     }
-    return res.json();
+    return readJson(res);
   },
 
   // Authoritative Workflow Engine
@@ -167,7 +196,7 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Failed to fetch workflow state' }));
       throw new Error(err.detail || 'Failed to fetch workflow state');
     }
-    return res.json();
+    return readJson(res);
   },
 
   transitionWorkflow: async (screeningId: string, targetStep: WorkflowStepName, status?: string): Promise<WorkflowStateResponse> => {
@@ -180,7 +209,7 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Workflow transition rejected' }));
       throw new Error(err.detail || 'Workflow transition rejected');
     }
-    return res.json();
+    return readJson(res);
   },
 
   markUnableToAssess: async (screeningId: string, reason: string) => {
@@ -193,7 +222,7 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Failed to mark unable to assess' }));
       throw new Error(err.detail || 'Failed to mark unable to assess');
     }
-    return res.json();
+    return readJson(res);
   },
 
   completeDispatch: async (screeningId: string, payload: { phone?: string; delivery_method?: string; dispatch_notes?: string }) => {
@@ -206,14 +235,14 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Failed to complete dispatch' }));
       throw new Error(err.detail || 'Failed to complete dispatch');
     }
-    return res.json();
+    return readJson(res);
   },
 
   // Demonstration Benchmark Controls
   getDemoStatus: async (): Promise<DemoStatus> => {
     const res = await fetch(`${API_BASE}/demo/status`, { headers: getHeaders() });
     if (!res.ok) throw new Error('Failed to get demo status');
-    return res.json();
+    return readJson(res);
   },
 
   seedDemoData: async () => {
@@ -222,7 +251,7 @@ export const api = {
       headers: getHeaders()
     });
     if (!res.ok) throw new Error('Failed to seed demo data');
-    return res.json();
+    return readJson(res);
   },
 
   clearDemoData: async () => {
@@ -231,12 +260,12 @@ export const api = {
       headers: getHeaders()
     });
     if (!res.ok) throw new Error('Failed to clear demo data');
-    return res.json();
+    return readJson(res);
   },
 
   getScreening: async (id: string): Promise<ScreeningSession> => {
     const res = await fetch(`${API_BASE}/screenings/${id}`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   liveQualityGate: async (file: File): Promise<EyeQuality> => {
@@ -246,7 +275,7 @@ export const api = {
       method: 'POST',
       body: formData
     });
-    return res.json();
+    return readJson(res);
   },
 
   uploadEyeImage: async (screeningId: string, eye: 'OD' | 'OS', file: File) => {
@@ -258,7 +287,7 @@ export const api = {
       headers: getHeaders(),
       body: formData
     });
-    return res.json();
+    return readJson(res);
   },
 
   // AI Pipeline
@@ -267,7 +296,7 @@ export const api = {
       method: 'POST',
       headers: getHeaders()
     });
-    return res.json();
+    return readJson(res);
   },
 
   analyzeScreening: async (screeningId: string) => {
@@ -275,7 +304,7 @@ export const api = {
       method: 'POST',
       headers: getHeaders()
     });
-    return res.json();
+    return readJson(res);
   },
 
   // Clinical Review
@@ -290,21 +319,21 @@ export const api = {
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
-    return res.json();
+    return readJson(res);
   },
 
   // Telemedicine
   getTelemedicineQueue: async (priority?: string): Promise<TelemedicineQueueItem[]> => {
     const url = priority ? `${API_BASE}/telemedicine/queue?priority=${priority}` : `${API_BASE}/telemedicine/queue`;
     const res = await fetch(url, { headers: getHeaders() });
-    return res.json();
+    return readArray(res);
   },
 
   // Referrals
   listReferrals: async (priority?: string): Promise<Referral[]> => {
     const url = priority ? `${API_BASE}/referrals?priority=${priority}` : `${API_BASE}/referrals`;
     const res = await fetch(url, { headers: getHeaders() });
-    return res.json();
+    return readArray(res);
   },
 
   generateReferral: async (screeningId: string, data?: any): Promise<Referral> => {
@@ -313,7 +342,7 @@ export const api = {
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(data || {})
     });
-    return res.json();
+    return readJson(res);
   },
 
   updateReferralStatus: async (referralId: string, status: string, scheduledDate?: string) => {
@@ -324,7 +353,7 @@ export const api = {
       method: 'PATCH',
       headers: getHeaders()
     });
-    return res.json();
+    return readJson(res);
   },
 
   getPrintableReferralUrl: (referralId: string) => {
@@ -334,12 +363,12 @@ export const api = {
   // Offline Sync & Network Simulation
   getSyncStatus: async (): Promise<SyncStatus> => {
     const res = await fetch(`${API_BASE}/sync/status`, { headers: getHeaders() });
-    return res.json();
+    return validateSyncStatus(await readJson(res));
   },
 
   getSyncQueue: async () => {
     const res = await fetch(`${API_BASE}/sync/queue`, { headers: getHeaders() });
-    return res.json();
+    return readArray(res);
   },
 
   triggerSync: async () => {
@@ -347,7 +376,7 @@ export const api = {
       method: 'POST',
       headers: getHeaders()
     });
-    return res.json();
+    return readJson(res);
   },
 
   configureNetwork: async (config: {
@@ -361,7 +390,7 @@ export const api = {
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(config)
     });
-    return res.json();
+    return readJson(res);
   },
 
   // Operational Simulation
@@ -377,33 +406,33 @@ export const api = {
       headers: { ...getHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(params)
     });
-    return res.json();
+    return readJson(res);
   },
 
   // Validation & Models
   getValidationMetrics: async () => {
     const res = await fetch(`${API_BASE}/validation/metrics`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   getErrorAnalysis: async () => {
     const res = await fetch(`${API_BASE}/validation/error-analysis`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   listModels: async () => {
     const res = await fetch(`${API_BASE}/training/models`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   listDatasets: async () => {
     const res = await fetch(`${API_BASE}/training/datasets`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   listExperiments: async () => {
     const res = await fetch(`${API_BASE}/training/experiments`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   flagActiveLearning: async (screeningId: string, reason: string) => {
@@ -411,19 +440,19 @@ export const api = {
       method: 'POST',
       headers: getHeaders()
     });
-    return res.json();
+    return readJson(res);
   },
 
   // Devices & Audit
   listDevices: async () => {
     const res = await fetch(`${API_BASE}/devices`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   listAuditLogs: async (action?: string) => {
     const url = action ? `${API_BASE}/audit/logs?action=${action}` : `${API_BASE}/audit/logs`;
     const res = await fetch(url, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   // Real-Time Acquisition & Forensics
@@ -435,7 +464,7 @@ export const api = {
       body: formData
     });
     if (!res.ok) throw new Error('Frame evaluation failed');
-    return res.json();
+    return readJson(res);
   },
 
   autoCapture: async (formData: FormData) => {
@@ -445,7 +474,7 @@ export const api = {
       body: formData
     });
     if (!res.ok) throw new Error('Autonomous capture failed');
-    return res.json();
+    return readJson(res);
   },
 
   fuseFrames: async (formData: FormData) => {
@@ -455,7 +484,7 @@ export const api = {
       body: formData
     });
     if (!res.ok) throw new Error('Multi-frame fusion failed');
-    return res.json();
+    return readJson(res);
   },
 
   getForensics: async (screeningId: string, eye?: string) => {
@@ -463,17 +492,17 @@ export const api = {
       ? `${API_BASE}/realtime/forensics/${screeningId}?eye=${eye}`
       : `${API_BASE}/realtime/forensics/${screeningId}`;
     const res = await fetch(url, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   getReplay: async (screeningId: string) => {
     const res = await fetch(`${API_BASE}/realtime/replay/${screeningId}`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   getBenchmarks: async () => {
     const res = await fetch(`${API_BASE}/realtime/benchmarks`, { headers: getHeaders() });
-    return res.json();
+    return readJson(res);
   },
 
   calibrateGeometry: async (formData: FormData) => {
@@ -482,7 +511,7 @@ export const api = {
       headers: getHeaders(),
       body: formData
     });
-    return res.json();
+    return readJson(res);
   },
 
   getImageUrl: (relPath: string) => {
