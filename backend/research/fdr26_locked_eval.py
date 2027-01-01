@@ -36,6 +36,8 @@ def run(root,output,threads):
     integritypath=root/"integrity.private.json"
     if marker["status"]!="LOCKED_EXPORT_PARITY_VERIFIED_TEST_NOT_ACCESSED" or marker["input_size"]!=SIZE:
         raise ValueError("Missing verified pretest lock")
+    runtime={"torch":str(torch.__version__),"opencv":cv2.__version__,"numpy":np.__version__,"threads":threads}
+    if runtime!=marker.get("runtime"):raise ValueError("Test runtime differs from the parity-verified export runtime")
     if any(_sha(p)!=marker[k] for p,k in ((lockpath,"selection_sha256"),(modelpath,"model_sha256"),(integritypath,"integrity_sha256"))):
         raise ValueError("Lock, model or integrity audit changed")
     lock=json.loads(lockpath.read_text()); audit=json.loads(integritypath.read_text())

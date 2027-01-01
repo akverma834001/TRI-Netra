@@ -108,7 +108,8 @@ def test_locked_test_resumes_same_model_without_repeating_completed_batches(tmp_
     (out/"selection-lock.json").write_text(json.dumps(lock))
     marker={"status":"LOCKED_EXPORT_PARITY_VERIFIED_TEST_NOT_ACCESSED","input_size":336,"test_count":601,
             "selection_sha256":_sha(out/"selection-lock.json"),"model_sha256":_sha(out/"retina-highres-research.pt"),
-            "integrity_sha256":_sha(root/"integrity.private.json"),"dataset_sha256":sha}
+            "integrity_sha256":_sha(root/"integrity.private.json"),"dataset_sha256":sha,
+            "runtime":{"torch":str(torch.__version__),"opencv":cv2.__version__,"numpy":np.__version__,"threads":1}}
     (out/"pretest-lock.json").write_text(json.dumps(marker))
     monkeypatch.setattr(ev,"assignments",lambda p:(clean,{}))
     monkeypatch.setattr(ev,"index_manifest",lambda p,a:({i:[i+".jpg"] for i in ids},set()))

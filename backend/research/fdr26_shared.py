@@ -226,7 +226,8 @@ def run(root,output,threads,prepare_only=False):
             marker={"status":"LOCKED_EXPORT_PARITY_VERIFIED_TEST_NOT_ACCESSED",
                 "selection_sha256":_sha(lock),"model_sha256":_sha(model),
                 "integrity_sha256":_sha(root/"integrity.private.json"),"dataset_sha256":ds_hashes,
-                "test_count":len(clean["test"]),"input_size":SIZE}
+                "test_count":len(clean["test"]),"input_size":SIZE,
+                "runtime":{"torch":str(torch.__version__),"opencv":cv2.__version__,"numpy":np.__version__,"threads":threads}}
             tmp=out/"pretest-lock.tmp";tmp.write_text(json.dumps(marker,indent=2)+"\n");tmp.replace(out/"pretest-lock.json")
             raise TestDeferred("Locked and exported; no held-out images loaded")
         images=[]
