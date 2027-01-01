@@ -138,3 +138,17 @@ exact selected feature/label bytes, and candidate indices are hashed before
 reuse. This lets a resumed experiment retain actual completed training and
 validation work rather than repeating it. No test outcome is cached for
 candidate selection.
+
+For a resumable single-attempt evaluation, use the stronger two-phase boundary:
+
+    python -m backend.research.fdr26_shared --root PRIVATE_DATA --output PRIVATE_OUTPUT --threads 7 --prepare-only
+    python -m backend.research.fdr26_locked_eval --root PRIVATE_DATA --output PRIVATE_OUTPUT --threads 7
+
+The first command stops after the selection is locked and eager/cached/exported
+predictions pass validation parity, before any test image is loaded. The second
+command binds the frozen artifact, selection lock, integrity record, exact test
+order, preprocessing implementation and runtime to immutable private batch
+predictions. It can resume the remaining batches of the same model after an
+interruption, refuses mismatched fragments or a completed test card, and never
+fits a model or selects a candidate. The synthetic regression test simulates an
+interrupted 601-case test and verifies that completed batches are not repeated.

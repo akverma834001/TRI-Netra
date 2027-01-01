@@ -82,3 +82,54 @@ def test_development_head_checkpoint_roundtrip(tmp_path):
         _,p,i=fit_or_restore(a,b,y,vy,list(range(5)),"synthetic",kind,exact_order,tmp_path)
         _,q,j=fit_or_restore(a,b,y,vy,list(range(5)),"synthetic",kind,exact_order,tmp_path)
         assert np.array_equal(p,q) and i==j
+
+def test_locked_test_resumes_same_model_without_repeating_completed_batches(tmp_path,monkeypatch):
+    torch=pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    pytest.importorskip("safetensors")
+    from backend.research import fdr26_locked_eval as ev
+    from backend.research.fdr26_shared import canonical_hash
+    from backend.research.fdr26_archive import _sha
+    root=tmp_path/"data";out=tmp_path/"out";root.mkdir();out.mkdir()
+    ids=[image_id(j) for j in range(601)]
+    clean={"train":{},"validation":{},"test":{i:j%5 for j,i in enumerate(ids)}}
+    hashes={i:{k:i for k in ("raw","native","resized")} for i in ids}
+    groups={i:i for i in ids}
+    (root/"metadata_classification_DR.xlsx").write_bytes(b"synthetic metadata")
+    sha={"metadata_sha256":_sha(root/"metadata_classification_DR.xlsx"),
+         "effective_patient_content_split_sha256":canonical_hash(clean)}
+    config={"dataset_sha256":sha,"clinical_validation":"NOT_VALIDATED"}
+    audit={"hashes":hashes,"groups":groups,"config":config,"effective":clean}
+    (root/"integrity.private.json").write_text(json.dumps(audit))
+    (out/"retina-highres-research.pt").write_bytes(b"synthetic locked artifact")
+    lock={"data_sha256":sha,"source_sha256":{},"selected":["synthetic"],"weights":[1.],
+          "inference_backbones":["synthetic"],"validation":{},"candidates":[],
+          "selection":"synthetic selection only","export_parity_protocol":"synthetic"}
+    (out/"selection-lock.json").write_text(json.dumps(lock))
+    marker={"status":"LOCKED_EXPORT_PARITY_VERIFIED_TEST_NOT_ACCESSED","input_size":336,"test_count":601,
+            "selection_sha256":_sha(out/"selection-lock.json"),"model_sha256":_sha(out/"retina-highres-research.pt"),
+            "integrity_sha256":_sha(root/"integrity.private.json"),"dataset_sha256":sha}
+    (out/"pretest-lock.json").write_text(json.dumps(marker))
+    monkeypatch.setattr(ev,"assignments",lambda p:(clean,{}))
+    monkeypatch.setattr(ev,"index_manifest",lambda p,a:({i:[i+".jpg"] for i in ids},set()))
+    monkeypatch.setattr(ev,"quarantine",lambda a,g,m:(clean,{"effective_split_sha256":canonical_hash(clean)}))
+    monkeypatch.setattr(ev,"get_pixels",lambda *args:np.zeros((8,8,3),dtype=np.uint8))
+    monkeypatch.setattr(ev,"clahe_rgb",lambda x:x)
+    class MockModel:
+        def __init__(self,fail=False):self.calls=0;self.fail=fail
+        def eval(self):return self
+        def __call__(self,x,y):
+            if self.fail and self.calls==2:raise RuntimeError("synthetic pause")
+            self.calls+=1
+            return torch.full((len(x),5),.2)
+    first=MockModel(True)
+    monkeypatch.setattr(torch.jit,"load",lambda *a,**k:first)
+    with pytest.raises(RuntimeError,match="synthetic pause"):ev.run(root,out,1)
+    assert len(list((out/"private-test-predictions").glob("*.npz")))==2
+    assert not (out/"accuracy-card.json").exists()
+    second=MockModel()
+    monkeypatch.setattr(torch.jit,"load",lambda *a,**k:second)
+    ev.run(root,out,1)
+    assert second.calls==36
+    assert json.loads((out/"accuracy-card.json").read_text())["test_metrics"]["count"]==601
+    with pytest.raises(ValueError,match="already completed"):ev.run(root,out,1)

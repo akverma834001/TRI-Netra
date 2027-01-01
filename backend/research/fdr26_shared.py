@@ -182,7 +182,11 @@ def read_feature_parts(root,name,ids,hashes):
                 rows[str(i)]=x
     return rows
 
-def run(root,output,threads):
+class TestDeferred(RuntimeError):
+    """The locked export is ready; the held-out images have not been loaded."""
+
+
+def run(root,output,threads,prepare_only=False):
     import torch
     from .highres_accuracy import run as train,SOURCES
     root=Path(root); out=Path(output);out.mkdir(parents=True,exist_ok=True)
@@ -214,6 +218,17 @@ def run(root,output,threads):
             np.savez(p,train=np.stack([rows[i] for i in clean["train"]]),validation=np.stack([rows[i] for i in clean["validation"]]))
             print("Assembled verified development features",name,len(rows),flush=True)
     def loader(split,seen):
+        if split=="test" and prepare_only:
+            # highres_accuracy calls this ONLY after selection lock and successful
+            # validation export parity; preserve a durable pretest boundary.
+            lock=out/"selection-lock.json";model=out/"retina-highres-research.pt"
+            if not lock.is_file() or not model.is_file():raise RuntimeError("Missing locked model")
+            marker={"status":"LOCKED_EXPORT_PARITY_VERIFIED_TEST_NOT_ACCESSED",
+                "selection_sha256":_sha(lock),"model_sha256":_sha(model),
+                "integrity_sha256":_sha(root/"integrity.private.json"),"dataset_sha256":ds_hashes,
+                "test_count":len(clean["test"]),"input_size":SIZE}
+            tmp=out/"pretest-lock.tmp";tmp.write_text(json.dumps(marker,indent=2)+"\n");tmp.replace(out/"pretest-lock.json")
+            raise TestDeferred("Locked and exported; no held-out images loaded")
         images=[]
         for i in clean[split]:
             x=get_pixels(root,index[i][0],hashes[i])
@@ -222,9 +237,14 @@ def run(root,output,threads):
             seen[g]=split;images.append(x)
         return np.stack(images),np.array(list(clean[split].values()),dtype=np.int64)
     def post(y,p):return grouped_metrics(y,p,list(clean["test"]),groups)
-    train(None,root/"weights",out,threads,list(SOURCES),split_loader=loader,dataset_info=config,extended=True,post_test_metrics=post)
+    try:
+        train(None,root/"weights",out,threads,list(SOURCES),split_loader=loader,dataset_info=config,extended=True,post_test_metrics=post)
+    except TestDeferred:
+        if not prepare_only:raise
+        print("PRETEST LOCK READY; test evaluation deferred without loading test images",flush=True)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root",required=True);p.add_argument("--output",required=True);p.add_argument("--threads",type=int,default=7)
-    a=p.parse_args();run(a.root,a.output,a.threads)
+    p.add_argument("--prepare-only",action="store_true",help="Lock, export and verify validation parity without accessing test images")
+    a=p.parse_args();run(a.root,a.output,a.threads,a.prepare_only)
