@@ -8,16 +8,22 @@ import cv2
 import numpy as np
 import torch
 
-from .fdr26_shared import assignments,index_manifest,preprocess_one,get_pixels,SIZE,canonical_hash
+from .fdr26_shared import assignments,index_manifest,preprocess_one,get_pixels,SIZE,canonical_hash,content_groups,quarantine
 from .highres_accuracy import Encoder,SOURCES,extract
 
-def run(root,threads,chunk,models):
+def run(root,threads,chunk,models,audited=False):
     root=Path(root)
     cv2.setNumThreads(1);torch.set_num_threads(threads)
     a,_=assignments(root/"metadata_classification_DR.xlsx")
     index,missing=index_manifest(root/"drive-filelist.private.json",a)
-    dev=sorted(set(a["train"])|set(a["validation"])-missing)
-    dev=sorted(set(dev)-missing)
+    all_dev=(set(a["train"])|set(a["validation"]))-missing
+    dev=sorted(all_dev)
+    if audited:
+        audit=json.loads((root/"pretraining-audit.private.json").read_text())
+        if set(audit["hashes"])!=set(index) or content_groups(audit["hashes"])!=audit["groups"]:raise ValueError("Audit provenance mismatch")
+        clean,_=quarantine(a,audit["groups"],missing)
+        if clean!=audit["effective"]:raise ValueError("Audit effective split mismatch")
+        dev=sorted(set(clean["train"])|set(clean["validation"]))
     for name in models:
         path=root/"feature-parts"/name;path.mkdir(parents=True,exist_ok=True)
         done=set()
@@ -26,7 +32,8 @@ def run(root,threads,chunk,models):
                 if str(z["source_sha256"])!=SOURCES[name] or str(z["torch_version"])!=torch.__version__ or str(z["opencv_version"])!=cv2.__version__ or int(z["size"])!=SIZE:
                     raise ValueError("Fragment runtime or weights changed")
                 done.update(z["ids"].tolist())
-        if not done.issubset(dev):raise ValueError("Unexpected nondevelopment cache content")
+        if not done.issubset(all_dev):raise ValueError("Unexpected nondevelopment cache content")
+        done.intersection_update(dev)
         print(name,"already cached",len(done),"/",len(dev),flush=True)
         e=Encoder(name,root/"weights").eval().to(memory_format=torch.channels_last)
         while len(done)<len(dev):
@@ -55,4 +62,5 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root",required=True);p.add_argument("--threads",type=int,default=7);p.add_argument("--chunk",type=int,default=48)
     p.add_argument("--models",nargs="+",choices=list(SOURCES),default=list(SOURCES))
-    a=p.parse_args();run(a.root,a.threads,a.chunk,a.models)
+    p.add_argument("--audited",action="store_true",help="Skip quarantined development images after the immutable full audit")
+    a=p.parse_args();run(a.root,a.threads,a.chunk,a.models,a.audited)

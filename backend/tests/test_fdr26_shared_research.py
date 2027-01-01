@@ -67,3 +67,18 @@ def test_lossless_checkpoint_roundtrip_and_tamper_detection(tmp_path):
     assert preprocess_one(tmp_path,name)==h
     p=tmp_path/"processed"/(name+".png");p.write_bytes(p.read_bytes()+b"tampered")
     with pytest.raises(ValueError):get_pixels(tmp_path,name,h)
+
+def test_development_head_checkpoint_roundtrip(tmp_path):
+    torch=pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    pytest.importorskip("safetensors")
+    from backend.research.highres_accuracy import fit_or_restore,exact_order
+    torch.set_num_threads(1)
+    r=np.random.default_rng(3)
+    y=np.tile(np.arange(5),10);vy=np.tile(np.arange(5),3)
+    a=np.eye(5)[y]+.1*r.normal(size=(len(y),5))
+    b=np.eye(5)[vy]+.1*r.normal(size=(len(vy),5))
+    for kind in ("linear","mlp"):
+        _,p,i=fit_or_restore(a,b,y,vy,list(range(5)),"synthetic",kind,exact_order,tmp_path)
+        _,q,j=fit_or_restore(a,b,y,vy,list(range(5)),"synthetic",kind,exact_order,tmp_path)
+        assert np.array_equal(p,q) and i==j

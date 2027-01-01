@@ -129,3 +129,12 @@ Neither raw images nor patient IDs belong in the public repository. The clinical
 screening workflow, its prototype status, and its previous benchmark card are
 unchanged. The standalone tests in test_fdr26_shared_research.py use synthetic
 inputs only, and do not establish clinical accuracy.
+
+Once the complete immutable image-content audit has been saved privately,
+the precompute_fdr26 --audited mode can skip quarantined development rows
+without changing the selection or test protocol. Candidate heads are
+checkpointed only for development data: source-code/runtime versions,
+exact selected feature/label bytes, and candidate indices are hashed before
+reuse. This lets a resumed experiment retain actual completed training and
+validation work rather than repeating it. No test outcome is cached for
+candidate selection.

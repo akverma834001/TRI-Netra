@@ -228,6 +228,47 @@ def fit_mlp(tx,vx,y,vy,indices):
                 "ordinal_penalty":.15,"best_epoch":best[2],"epochs_run":epoch+1,"temperature":t}
 
 
+def fit_or_restore(tx,vx,y,vy,indices,name,kind,selection_order,cache_dir):
+    """Cache development-only candidate heads; never cache a test outcome.
+
+    Bind to exact feature/label bytes, the candidate implementation, runtime and
+    feature indices so a restart cannot silently reuse an incompatible head.
+    """
+    if cache_dir is None:
+        return fit_mlp(tx,vx,y,vy,indices) if kind=="mlp" else fit_head(tx,vx,y,vy,indices,selection_order)
+    import sklearn
+    from types import SimpleNamespace
+    hsh=hashlib.sha256()
+    key={"candidate":name,"kind":kind,"indices":indices,"seed":SEED,
+         "order":selection_order.__name__,"code_sha256":digest(__file__),
+         "torch":str(torch.__version__),"sklearn":sklearn.__version__,"numpy":np.__version__}
+    hsh.update(json.dumps(key,sort_keys=True,separators=(",",":")).encode())
+    for arr in (tx[:,indices],vx[:,indices],y,vy):
+        a=np.ascontiguousarray(arr)
+        hsh.update(str(a.shape).encode());hsh.update(a.dtype.str.encode());hsh.update(a.tobytes())
+    token=hsh.hexdigest()
+    cache_dir=Path(cache_dir);cache_dir.mkdir(parents=True,exist_ok=True)
+    path=cache_dir/(token+".pt")
+    if path.exists():
+        payload=torch.load(path,map_location="cpu",weights_only=True)
+        if payload["token"]!=token:raise ValueError("Head checkpoint mismatch")
+        state,info=payload["state"],payload["info"]
+        scaler=SimpleNamespace(mean_=state["mean"].numpy(),scale_=state["scale"].numpy())
+        if kind=="mlp":head=NonlinearHead(scaler,indices)
+        else:head=Head(scaler,state["w"],state["b"],info["kind"],indices)
+        head.load_state_dict(state,strict=True);head.eval()
+        with torch.inference_mode():p=head(torch.as_tensor(vx,dtype=torch.float32)).numpy()
+        if p.shape!=(len(vy),5) or not np.isfinite(p).all() or not np.allclose(p.sum(1),1.,atol=1e-5):
+            raise ValueError("Invalid cached validation probabilities")
+        print("Restored verified validation-only head",name,kind,flush=True)
+        return head,p,info
+    head,p,info=fit_mlp(tx,vx,y,vy,indices) if kind=="mlp" else fit_head(tx,vx,y,vy,indices,selection_order)
+    tmp=path.with_suffix(".tmp")
+    torch.save({"token":token,"state":head.state_dict(),"info":info},tmp)
+    tmp.replace(path)
+    return head,p,info
+
+
 class Model(nn.Module):
     def __init__(self, encoders, heads, weights):
         super().__init__()
@@ -285,11 +326,11 @@ def run(data, weights, output, threads, names, *, split_loader=None, dataset_inf
     torch.set_num_threads(1)
     with threadpool_limits(limits=1):
         for name,ix in ranges:
-            h,p,info=fit_head(tx,vx,y,vy,ix,selection_order)
+            h,p,info=fit_or_restore(tx,vx,y,vy,ix,name,"linear",selection_order,out/"private-heads" if extended else None)
             candidates.append((name,h,p,info))
             print("Validation",name,score(p,vy),flush=True)
             if extended and not name.endswith("source_score") and not name.endswith("source_scores"):
-                h,p,info=fit_mlp(tx,vx,y,vy,ix)
+                h,p,info=fit_or_restore(tx,vx,y,vy,ix,name+"_mlp","mlp",selection_order,out/"private-heads")
                 candidates.append((name+"_mlp",h,p,info))
                 print("Validation",name+"_mlp",score(p,vy),flush=True)
     torch.set_num_threads(threads)
