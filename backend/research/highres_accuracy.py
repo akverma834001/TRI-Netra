@@ -148,7 +148,7 @@ class Head(nn.Module):
         return (z/self.temperature).softmax(1)
 
 
-def fit_head(tx, vx, y, vy, indices):
+def fit_head(tx, vx, y, vy, indices, selection_order=order):
     scaler = StandardScaler().fit(tx[:,indices])
     a,b = scaler.transform(tx[:,indices]),scaler.transform(vx[:,indices])
     best = None
@@ -163,7 +163,7 @@ def fit_head(tx, vx, y, vy, indices):
                 bias=np.concatenate([m.intercept_ for m in models])
             head=Head(scaler,coef,bias,kind,indices).eval()
             with torch.inference_mode(): p=head(torch.tensor(vx,dtype=torch.float32)).numpy()
-            key=order(p,vy)
+            key=selection_order(p,vy)
             if best is None or key>best[0]:
                 best=(key,head,p,{"kind":kind,"C":c,"class_weight":w})
     _,h,p,info=best
@@ -171,6 +171,61 @@ def fit_head(tx, vx, y, vy, indices):
     h.temperature.fill_(float(temp))
     with torch.inference_mode(): p=h(torch.tensor(vx,dtype=torch.float32)).numpy()
     return h,p,{**info,"temperature":temp}
+
+
+def exact_order(p,y):
+    m=score(p,y)
+    return (m["accuracy"],m["macro_f1"],m["quadratic_weighted_kappa"])
+
+
+class NonlinearHead(nn.Module):
+    """Small regularized ordinal-aware classifier on frozen domain embeddings."""
+    def __init__(self,scaler,indices):
+        super().__init__()
+        self.register_buffer("mean",torch.as_tensor(scaler.mean_,dtype=torch.float32))
+        self.register_buffer("scale",torch.as_tensor(scaler.scale_,dtype=torch.float32))
+        self.register_buffer("indices",torch.tensor(indices,dtype=torch.long))
+        self.register_buffer("temperature",torch.tensor(1.))
+        self.layers=nn.Sequential(nn.Linear(len(indices),128),nn.LayerNorm(128),nn.GELU(),
+                                  nn.Dropout(.35),nn.Linear(128,5))
+
+    def logits(self,f):
+        return self.layers((f.index_select(1,self.indices)-self.mean)/self.scale)
+
+    def forward(self,f):
+        return (self.logits(f)/self.temperature).softmax(1)
+
+
+def fit_mlp(tx,vx,y,vy,indices):
+    torch.manual_seed(SEED)
+    scaler=StandardScaler().fit(tx[:,indices])
+    h=NonlinearHead(scaler,indices)
+    opt=torch.optim.AdamW(h.parameters(),lr=.001,weight_decay=.02)
+    a,b=torch.as_tensor(tx,dtype=torch.float32),torch.as_tensor(vx,dtype=torch.float32)
+    target=torch.as_tensor(y,dtype=torch.long)
+    classes=torch.arange(5,dtype=torch.float32)
+    best=None;stale=0
+    for epoch in range(60):
+        h.train()
+        for ix in torch.randperm(len(a)).split(64):
+            z=h.logits(a[ix]);g=target[ix]
+            loss=nn.functional.cross_entropy(z,g)+.15*(z.softmax(1)*(classes[None,:]-g[:,None]).abs()/4).sum(1).mean()
+            opt.zero_grad(set_to_none=True);loss.backward();opt.step()
+        h.eval()
+        with torch.inference_mode():p=h(b).numpy()
+        key=exact_order(p,vy)
+        if best is None or key>best[0]:
+            best=(key,{k:v.detach().clone() for k,v in h.state_dict().items()},epoch+1)
+            stale=0
+        else:stale+=1
+        if stale>=10:break
+    h.load_state_dict(best[1]);h.eval()
+    with torch.inference_mode(): z=h.logits(b)
+    t=fit_temperature(z,torch.as_tensor(vy,dtype=torch.long))
+    h.temperature.fill_(t)
+    with torch.inference_mode():p=h(b).numpy()
+    return h,p,{"kind":"ordinal_regularized_mlp","hidden":128,"dropout":.35,"weight_decay":.02,
+                "ordinal_penalty":.15,"best_epoch":best[2],"epochs_run":epoch+1,"temperature":t}
 
 
 class Model(nn.Module):
@@ -185,7 +240,7 @@ class Model(nn.Module):
         return (torch.stack([h(f) for h in self.heads])*self.weights[:,None,None]).sum(0)
 
 
-def run(data, weights, output, threads, names, *, split_loader=None, dataset_info=None):
+def run(data, weights, output, threads, names, *, split_loader=None, dataset_info=None, extended=False, post_test_metrics=None):
     if not hasattr(torch.jit,"trace") or not hasattr(torch.jit,"load"):
         raise RuntimeError("Use the pinned TorchScript-capable torch/torchvision versions in requirements-research.txt before training")
     torch.manual_seed(SEED); np.random.seed(SEED); torch.set_num_threads(threads); cv2.setNumThreads(1)
@@ -197,13 +252,16 @@ def run(data, weights, output, threads, names, *, split_loader=None, dataset_inf
     ds_hashes=dataset_info["dataset_sha256"] if dataset_info else PARQUET_SHA
     cache_hashes=ds_hashes if dataset_info else {k:PARQUET_SHA[k] for k in ("train","validation")}
     x,y=loader("train",seen);v,vy=loader("validation",seen)
+    size=x.shape[1]
+    if x.shape[1:]!=(size,size,3) or v.shape[1:]!=(size,size,3):raise ValueError("Inconsistent input dimensions")
+    selection_order=exact_order if extended else order
     encoders=[];train=[];val=[]; offsets=[]; start=0
     for name in names:
-        print(f"Extracting {name} — 224px raw, flip, CLAHE",flush=True)
+        print(f"Extracting {name} — {size}px raw, flip, CLAHE",flush=True)
         e=Encoder(name,weights).eval().to(memory_format=torch.channels_last)
         # Cache only train/validation embeddings, never test images/labels. The
         # cache is private scratch and tied to exact source/data/runtime hashes.
-        token=hashlib.sha256(json.dumps({"name":name,"weights":SOURCES[name],"data":cache_hashes,"torch":torch.__version__,"features":"raw-flip-clahe-v1"},sort_keys=True).encode()).hexdigest()
+        token=hashlib.sha256(json.dumps({"name":name,"weights":SOURCES[name],"data":cache_hashes,"torch":torch.__version__,"features":"raw-flip-clahe-v1" if size==224 else f"raw-flip-clahe-v1-{size}px"},sort_keys=True).encode()).hexdigest()
         cache=out/f"private-features-{token}.npz"
         if cache.exists():
             with np.load(cache,allow_pickle=False) as f:
@@ -212,7 +270,7 @@ def run(data, weights, output, threads, names, *, split_loader=None, dataset_inf
                 raise ValueError("Invalid feature cache; remove the private cache and retry before testing")
             print(f"  restored checked {name} development features",flush=True)
         else:
-            a,b=extract(e,x),extract(e,v)
+            a,b=extract(e,x,batch=16 if size>224 else 32),extract(e,v,batch=16 if size>224 else 32)
             np.savez(cache,train=a,validation=b)
         end=start+a.shape[1]
         offsets.append((start,end)); start=end
@@ -227,17 +285,21 @@ def run(data, weights, output, threads, names, *, split_loader=None, dataset_inf
     torch.set_num_threads(1)
     with threadpool_limits(limits=1):
         for name,ix in ranges:
-            h,p,info=fit_head(tx,vx,y,vy,ix)
+            h,p,info=fit_head(tx,vx,y,vy,ix,selection_order)
             candidates.append((name,h,p,info))
             print("Validation",name,score(p,vy),flush=True)
+            if extended and not name.endswith("source_score") and not name.endswith("source_scores"):
+                h,p,info=fit_mlp(tx,vx,y,vy,ix)
+                candidates.append((name+"_mlp",h,p,info))
+                print("Validation",name+"_mlp",score(p,vy),flush=True)
     torch.set_num_threads(threads)
     options=[([i],[1.],c[2]) for i,c in enumerate(candidates)]
     for i,j in itertools.combinations(range(len(candidates)),2):
         for w in (.25,.5,.75):
             options.append(([i,j],[w,1-w],w*candidates[i][2]+(1-w)*candidates[j][2]))
-    ixs,ws,vp=max(options,key=lambda item:order(item[2],vy))
+    ixs,ws,vp=max(options,key=lambda item:selection_order(item[2],vy))
     lock={"selected":[candidates[i][0] for i in ixs],"weights":ws,"validation":score(vp,vy),
-          "selection":"max(accuracy + 0.5*macro-F1 + 0.2*QWK) on validation only",
+          "selection":"max exact grade accuracy, then macro-F1, then QWK; validation only" if extended else "max(accuracy + 0.5*macro-F1 + 0.2*QWK) on validation only",
           "candidates":[{"name":n,"metrics":score(p,vy),"head":info} for n,h,p,info in candidates],
           "data_sha256":ds_hashes,"source_sha256":{n:SOURCES[n] for n in names}}
     heads=[candidates[i][1] for i in ixs]
@@ -251,11 +313,11 @@ def run(data, weights, output, threads, names, *, split_loader=None, dataset_inf
     (out/"selection-lock.json").write_text(json.dumps(lock,indent=2,allow_nan=False)+"\n")
     print("SELECTION LOCKED",json.dumps({k:lock[k] for k in ("selected","weights","validation","inference_backbones")}),flush=True)
     model=Model([encoders[i] for i in keep],heads,ws).eval()
-    sample=(torch.zeros(1,3,224,224),torch.zeros(1,3,224,224))
+    sample=(torch.zeros(1,3,size,size),torch.zeros(1,3,size,size))
     traced=torch.jit.trace(model,sample,strict=True,check_trace=False)
     path=out/"retina-highres-research.pt";traced.save(str(path))
     exported=torch.jit.load(str(path),map_location="cpu").eval()
-    def predict(m, images, batch=24, progress=False):
+    def predict(m, images, batch=16 if size>224 else 24, progress=False):
         ps=[]
         with torch.inference_mode():
             for i in range(0,len(images),batch):
@@ -273,6 +335,7 @@ def run(data, weights, output, threads, names, *, split_loader=None, dataset_inf
     t,ty=loader("test",seen)
     p=predict(exported,t,progress=True)
     metrics=evaluate(np.log(p.clip(1e-8)),ty,1.)
+    if post_test_metrics is not None:metrics.update(post_test_metrics(ty,p))
     card={"schema_version":5,"scope":"PUBLIC_BENCHMARK_RESEARCH","clinical_validation":"NOT_VALIDATED",
           "deployment":"NOT_PROMOTED_TO_SCREENING","dataset":"RetinaMNIST+ 224x224 (MedMNIST/DeepDRiD, WebP mirror)",
           "dataset_url":DATA_DOI,"mirror_url":DATA_REPO,"dataset_license":"Source MedMNIST CC BY 4.0; compressed mirror",
@@ -299,3 +362,4 @@ if __name__=="__main__":
     p.add_argument("--threads",type=int,default=6)
     p.add_argument("--models",nargs="+",choices=list(SOURCES),default=list(SOURCES))
     a=p.parse_args();run(a.data,a.weights,a.output,a.threads,a.models)
+

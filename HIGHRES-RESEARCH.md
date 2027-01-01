@@ -94,3 +94,38 @@ The archive loader has synthetic-format regression tests; the actual FDR26 ZIP
 has not been available, so its original file layout and images have not yet
 been exercised. This runner is not a measured result.
 
+
+
+## FDR26 shared-copy single-attempt research runner (336px)
+
+The FDR26 original metadata checksum and fixed patient-grouped split are
+required. The shared-directory route supports one missing **training** image
+only and byte-identical alternate filename copies, with no missing validation
+or test images. It must be marked as a user-shared copy; its source ZIP MD5 is
+not certified. It audits raw bytes, decoded RGB, and losslessly normalized
+336px pixels, drops entire development patient groups that match test or
+validation content, and deduplicates/conflict-filters development images.
+All original 601 test images remain. Exact-content groups are weighted equally
+in a supplementary test metric, and source pretraining overlap and near
+duplicates are not independently ruled out.
+
+The private development-only cache can be rebuilt incrementally using
+the precompute_fdr26 module, with the same three retinal source backbones
+and raw, horizontal flip, and CLAHE features. The extended research runner
+compares regularized logistic/ordinal heads and small ordinal-regularized MLPs,
+then selects a fixed pairwise ensemble using validation exact grade accuracy
+with macro-F1 and quadratic weighted kappa as tie-breakers. Test inference
+is allowed once, after selection lock and export parity. The 90% goal is not
+an achieved metric until measured. FDR26 ALFEDIAM grades are not identical to
+RetinaMNIST ICDR grade labels; compare only within the same cohort/protocol.
+
+Use a private root holding the official metadata, matching user-shared file
+manifest, source weights and image files or verified lossless processed copies:
+
+    python -m backend.research.precompute_fdr26 --root PRIVATE_DATA --threads 7
+    python -m backend.research.fdr26_shared --root PRIVATE_DATA --output PRIVATE_OUTPUT --threads 7
+
+Neither raw images nor patient IDs belong in the public repository. The clinical
+screening workflow, its prototype status, and its previous benchmark card are
+unchanged. The standalone tests in test_fdr26_shared_research.py use synthetic
+inputs only, and do not establish clinical accuracy.
